@@ -1,5 +1,6 @@
 """PUMPKO -- April: an egg with ears."""
 from kit import *
+import worn
 from april import PASTEL, GRASS, SHELL, egg, umbrella, tulip, boot
 import october_art as oa
 EASTER = dict(skin=(176, 138, 220), rot=(230, 120, 170), flesh=(60, 40, 110), stem=(96, 140, 90), fire=((255, 255, 220), (255, 220, 70), (250, 220, 90), (230, 180, 40)))
@@ -16,8 +17,7 @@ def lobby():
     x, y = 210, 150; p.put((np.abs(np.hypot(p.x - 560, p.y - 176) - 46) < 1.6), V(120, 100, 150)); [(p.line(560, 176, 560 + 46 * np.cos(a), 176 + 46 * np.sin(a), .7, (100, 84, 130)), ball3(p, 560 + 46 * np.cos(a), 176 + 46 * np.sin(a) + 5, 5, 5, PASTEL[i % 5], 2)) for i, a in enumerate(np.arange(10) * .628)]; [p.line(560, 176, 560 + s * 26, 240, 1.6, (90, 76, 120)) for s in (-1, 1)]
     for k, X0 in enumerate((40, 92)): m = pmask(p, [(X0 - 34, 236), (X0 - 30, 204), (X0, 172), (X0 + 30, 204), (X0 + 34, 236)]); p.put(m, V(*PASTEL[k]), 1. - .3 * (np.floor((p.x - X0 + 60) / 9) % 2)); 
     ground(p, 234, 11, a=(40, 84, 44), b=(74, 124, 60)); fog(p, 190, 262, 31, .3, (150, 160, 210))
-    def bust(p, cx): ball3(p, cx, 270, 104, 84, FUR, 30, 5, rough=.3); ball3(p, cx, 280, 62, 66, (206, 196, 210), 20, 6, rough=.3); [ball3(p, cx + s * 26, 206, 26, 14, (240, 90, 120), 6, 8 + s) for s in (-1, 1)]; ball3(p, cx, 206, 9, 9, (250, 220, 90))
-    patch(p, EASTER, ears, FUR, bust, cy=136, R=88)
+    worn.dress_him(p, EASTER, 322, 140, 90, worn.body_apr, worn.apr_wear, worn.apr_ears, FUR)
     for i, (x, r) in enumerate(((24, 13), (70, 17), (126, 12), (206, 11), (240, 14), (404, 12), (440, 15), (500, 17), (556, 12), (606, 18))): egg(p, x, 286 - (i % 3) * 4, r, i, crackd=i % 3 == 1); (i % 3 == 1) and [glim(p, p.O(x + s * r * .32, 288 - (i % 3) * 4, r * .14, r * .17), (255, 250, 170), (255, 220, 60), 2.4) for s in (-1, 1)]
     [tulip(p, x, 282 + x % 9, 4, PASTEL[(x // 7) % 5]) for x in (46, 98, 152, 178, 266, 380, 470, 530, 580)]; R = np.random.default_rng(3); [p.line(a, b, a - 3, b + 11, .4, (170, 186, 226)) for a, b in R.random((150, 2)) * (650, 300)]; return vignette(p, .45)
 def grabbed(): return gotcha(EASTER, (10, 10, 30), FUR, None, lambda p: ([p.poly([(272 + i * 48, 262), (312 + i * 48, 262), (308 + i * 48, 330), (276 + i * 48, 330)], (252, 250, 236)) for i in range(2)], bolt(p, [(40, 0), (70, 60), (52, 100), (90, 170)], r=2), [p.line(a, b, a - 5, b + 22, .6, (170, 186, 226)) for a, b in np.random.default_rng(2).random((60, 2)) * (650, 350)]))

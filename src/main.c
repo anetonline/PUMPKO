@@ -52,7 +52,7 @@ static void make_class(void)
 static int make_name(void)
 {
     char b[HANDLE_MAX + 1];
-    int n, k, i;
+    int n, k, i, taken = 0;
     snprintf(b, sizeof b, "%s", g_me.handle);
     n = (int)strlen(b);
     for (;;) {
@@ -63,6 +63,7 @@ static int make_name(void)
         scr_put(8, 12, "Add color with a code before any letter:", ATTR(GRAY, BLACK));
         for (i = 1; i < 16; i++) scr_printf(8 + (i - 1) % 8 * 8, 14 + (i - 1) / 8 * 2, ATTR(i, BLACK), "|%02d", i);
         scr_put(8, 19, "1 to 24 letters; the codes don't count.", ATTR(DGRAY, BLACK));
+        if (taken) scr_put(8, 20, "That name is on somebody else's stone already.", ATTR(LRED, BLACK));
         footer(g_me.handle[0] ? "~Enter saves it   ~Esc leaves it as it was" : "~Enter saves it");
         scr_flush();
         k = term_key_typed(1000);
@@ -76,6 +77,7 @@ static int make_name(void)
             char plain[80];
             pipe_plain(plain, sizeof plain, b);
             if (strspn(plain, " ") == strlen(plain)) continue;
+            if ((taken = name_taken(b)) != 0) continue;
             snprintf(g_me.handle, sizeof g_me.handle, "%s", b);
             if (g_me.known) me_save();
             return 1;

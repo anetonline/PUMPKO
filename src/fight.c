@@ -59,7 +59,7 @@ int fight_turn(Fight *f, int act)
         if (hurt) { hurt -= f->armor * 2; if (hurt < 2) hurt = 2; }
     }
     if (move == MV_FEAST && !good) { int h = t->power * 3 / 2; if (h > f->foe_max - f->foe) h = f->foe_max - f->foe; f->foe += h; hurt = 4; }
-    if (good) { f->combo++; if (move == MV_SMASH) f->open = 1; if (move == MV_GRAB) hit += 6; if (move == MV_FEAST) hit += 5; f->score += 20 + (f->combo > 5 ? 5 : f->combo) * 10; if (f->stamina < most) f->stamina++; }
+    if (good) { f->combo++; if (move == MV_SMASH) f->open = 1; if (move == MV_GRAB) hit += 6; if (move == MV_FEAST) hit += 5; if (f->paid < 16) { f->paid++; f->score += 20 + (f->combo > 5 ? 5 : f->combo) * 10; } if (f->stamina < most) f->stamina++; }
     else if (move != MV_REST) f->combo = 0;
     if (f->stamina > most) f->stamina = most;
     f->foe -= hit; f->dealt = hit;

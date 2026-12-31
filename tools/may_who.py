@@ -1,5 +1,6 @@
 """PUMPKO -- May: he's in bloom."""
 from kit import *
+import worn
 from may import *
 import october_art as oa
 MOSSY = dict(skin=(96, 150, 66), rot=(60, 104, 44), flesh=(60, 6, 34), stem=(70, 120, 50), fire=((255, 226, 250), (255, 90, 190), (240, 50, 160), (170, 20, 110)))
@@ -12,8 +13,7 @@ def lobby():
     p = Pic(640, 304); night(p, 232, top=(20, 12, 40), low=(150, 70, 110), seed=5, moon=(540, 54, 28)); stars(p, 60, 5, 110); town(p, (32, 22, 42), (40, 62, 44), (255, 200, 130)); ground(p, 234, 11, a=(34, 66, 34), b=(66, 116, 50))
     for i, (x, h, c) in enumerate(((44, 150, PINK), (112, 100, YEL), (170, 172, LILAC), (470, 160, ROSE), (540, 116, (244, 244, 250)), (600, 170, PINK))): vine(p, [(x, 250), (x + 14 * np.sin(i), 250 - h * .5), (x + 4, 250 - h)], 4.4, VINE, i, 8); [leaf(p, x + 6, 250 - h * k, a, 34, 9, LEAF, i) for k, a in ((.3, -.5), (.5, 3.6))]; bloom(p, x + 4, 250 - h, 26 + i % 3 * 5, c, seed=i, face=True)
     fog(p, 190, 262, 31, .3, (220, 150, 190))
-    def bust(p, cx): ball3(p, cx, 270, 100, 82, BARK, 30, 5, rough=.35); [vine(p, [(cx - 90, 238 + i * 18), (cx, 222 + i * 20), (cx + 92, 244 + i * 18)], 4, VINE, i, 12) for i in range(3)]; [bloom(p, cx + a, 238 + b, 13, c, seed=a) for a, b, c in ((-52, 14, PINK), (46, 6, YEL), (4, 24, ROSE))]
-    patch(p, MOSSY, crown, BARK, bust, cy=128, R=98)
+    worn.dress_him(p, MOSSY, 322, 132, 98, worn.body_may, worn.may_wear, None, BARK)
     for i in range(24): x = 14 + i * 27; (180 < x < 460 and i % 2) or bloom(p, x, 284 + i * 7 % 13, 9 + i % 4, (PINK, YEL, LILAC, (240, 240, 250), ROSE)[i % 5], seed=i, face=i % 3 == 0)
     R = np.random.default_rng(4); [p.oval(a, b, 1.2, 1.2, (255, 226, 130)) for a, b in R.random((70, 2)) * (640, 280)]; return vignette(p, .45)
 def grabbed(): return gotcha(MOSSY, (30, 4, 26), (96, 110, 60), None, lambda p: ([vine(p, q, 9, VINE, i, 9) for i, q in enumerate(([(-10, 340), (60, 220), (20, 110), (90, -10)], [(650, 330), (590, 230), (626, 120), (560, -10)]))], [bloom(p, x, y, r, c, seed=i, face=True) for i, (x, y, r, c) in enumerate(((40, 300, 44, PINK), (596, 300, 46, YEL), (30, 130, 32, ROSE), (610, 130, 34, LILAC)))]))

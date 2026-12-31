@@ -1,5 +1,6 @@
 """PUMPKO -- March: green, bearded, and he's got a deal for you."""
 from kit import *
+import worn
 from march import GOLD, COPPER, MOSS, CLOVER, SEVEN, clover, pot
 LUCK = dict(skin=(56, 150, 58), rot=(96, 90, 20), flesh=(30, 70, 14), stem=(110, 84, 40), fire=((255, 250, 190), (250, 190, 40), (240, 190, 20), (220, 160, 0)))
 ARM, COAT = (60, 104, 44), (24, 84, 44)
@@ -13,8 +14,7 @@ def lobby():
     p = Pic(640, 304); night(p, 232, top=(8, 18, 26), low=(40, 84, 74), seed=5, moon=(104, 58, 28)); d = np.hypot(p.x - 330, (p.y - 300) * 1.05)
     for i, c in enumerate(SEVEN): m = blur(((d > 286 - i * 9) & (d <= 295 - i * 9)).astype(float), 1.6); p.c = p.c * (1 - .55 * m[..., None]) + V(*c) * .75 * m[..., None]
     town(p, (14, 26, 26), (22, 44, 34), (250, 210, 90)); ground(p, 234, 11, a=(26, 52, 24), b=(54, 86, 36)); dead_tree(p, 40, 292, 236, 7, (24, 26, 20), lean=-.08); dead_tree(p, 612, 296, 220, 22, (24, 26, 20), lean=.1); fog(p, 176, 262, 31, .4, (120, 160, 120))
-    def bust(p, cx): robe(p, cx, 190, 66, 118, COAT, 3, 304, 7); [p.oval(cx, 236 + i * 24, 6, 6, GOLD) for i in range(3)]; rect3(p, cx - 100, 262, 200, 14, (30, 24, 22), 4); rect3(p, cx - 16, 256, 32, 26, GOLD, 4, 2); p.rect(cx - 9, 262, 18, 13, (30, 24, 22))
-    patch(p, LUCK, tall, ARM, bust, cy=138, R=94)
+    worn.dress_him(p, LUCK, 322, 142, 92, worn.body_mar, worn.mar_wear, None, ARM, COAT, GOLD, stem=False)
     for x, r in ((92, 26), (556, 28)): pot(p, x, 270, r)
     for i, x in enumerate((26, 146, 210, 244, 396, 440, 480, 620)): clover(p, x, 284 + (i * 7) % 12, 6 + i % 3, 4)
     [p.oval(x + s * 5, 262, 2, 2.6, (255, 60, 30)) for x in (92, 556) for s in (-1, 1)]; R = np.random.default_rng(3); [glim(p, p.O(R.random() * 640, R.random() * 250, 1, 1), (255, 240, 160), (240, 190, 40), 2.4) for i in range(26)]; return vignette(p, .5)

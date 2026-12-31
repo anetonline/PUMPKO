@@ -1,5 +1,6 @@
 """PUMPKO -- August: he's been under."""
 from kit import *
+import worn
 from august import *
 import october_art as oa
 DROWNED = dict(skin=(46, 140, 140), rot=(120, 90, 170), flesh=(10, 60, 66), stem=(90, 130, 90), fire=((230, 255, 246), (110, 255, 220), (90, 240, 220), (20, 150, 160)))
@@ -14,8 +15,7 @@ def lobby():
     for x, w, h, c in ((70, 110, 118, (60, 40, 110)), (560, 130, 130, (70, 40, 100))):
         rect3(p, x - w / 2, 236 - h, w, h, c, 7, int(x), rough=.2); m = p.R(x - w / 2 + 6, 236 - h + 8, w - 12, 22); p.put(m, V(20, 10, 40)); [bulb(p, x - w / 2 + 12 + i * 9, 236 - h + 6, 1.8, NEON[i % 4]) for i in range(int((w - 16) // 9))]; [glim(p, p.R(x - w / 2 + 16 + i * 13, 236 - h + 14, 8, 11), NEON[(i + x) % 4], NEON[(i + x) % 4], 4) for i in range(int((w - 24) // 13))]; [cabinet(p, x + d, 236, 2.6, q, NEON[n]) for d, q, n in ((-32, (170, 50, 110), 1), (4, (40, 110, 160), 2), (38, (90, 140, 60), 0))]
     ground(p, 234, 11, a=(60, 84, 88), b=(128, 136, 118)); [weed(p, x, 262, h, KELP, x, 9) for x, h in ((14, 200), (140, 120), (168, 90), (474, 100), (496, 150), (628, 210))]; [fish(p, x, y, r, c, d) for x, y, r, c, d in ((160, 60, 11, CORAL, 1), (190, 82, 8, (250, 210, 90), 1), (470, 54, 12, (250, 160, 70), -1), (440, 34, 7, CORAL, -1), (504, 90, 8, (190, 130, 240), -1))]; [bub(p, x, y, r) for x, y, r in ((226, 40, 6), (214, 64, 4), (424, 80, 7), (436, 110, 4), (120, 100, 5), (520, 40, 4))]
-    def bust(p, cx): ball3(p, cx, 270, 100, 82, FIN, 30, 5, rough=.35); [barn(p, cx + a, 240 + b, 8, a + 60) for a, b in ((-60, 10), (-46, 26), (52, 8), (66, 28), (-74, 34), (30, 30))]; [limb(p, [(cx + s * 8, 226 + i * 16), (cx + s * 34, 222 + i * 16), (cx + s * 44, 236 + i * 15)], 4, 2, (180, 210, 200), i + s + 8, .1) for i in range(4) for s in (-1, 1)]
-    patch(p, DROWNED, lure, FIN, bust, cy=142, R=88)
+    worn.dress_him(p, DROWNED, 322, 142, 90, worn.body_aug, worn.aug_wear, worn.aug_fins, FIN, stem=False)
     [fan(p, x, 300, h, c, x, 5) for x, h, c in ((40, 46, CORAL), (100, 34, (250, 180, 120)), (196, 30, (226, 90, 130)), (440, 34, (250, 180, 120)), (540, 40, CORAL), (604, 48, (226, 90, 130)))]; [coin(p, x, 292 + x % 7, 6, BRASS) for x in range(130, 520, 34)]; return vignette(p, .45)
 def grabbed(): return gotcha(DROWNED, (4, 50, 70), FIN, None, lambda p: ([barn(p, x, y, r, i) for i, (x, y, r) in enumerate(((190, 40, 14), (214, 58, 9), (160, 240, 13), (470, 270, 14), (492, 246, 9), (440, 34, 11)))], [tentacle(p, q, 24, 6, (120, 90, 170), i + 3) for i, q in enumerate(([(-20, 300), (60, 330), (110, 270), (70, 220)], [(660, 60), (590, 30), (560, 90), (600, 120)]))], [bub(p, x, y, r) for x, y, r in ((40, 60, 14), (70, 110, 8), (600, 240, 13), (574, 290, 8), (30, 180, 9))]))
 def hermit(p): a = np.arctan2(p.y - 15, p.x - 16); d = np.hypot(p.x - 16, p.y - 15); m = d < 8.6; form(p, m, BRASS, 3, 3); p.c[m & (((d + a * 8 / 6.283 * .5) % 3.2) < .7)] *= .5; ball3(p, 16, 21.6, 7, 4.6, (240, 110, 80)); grin(p, 16, 21.4, 6, (230, 255, 240), my=.2)

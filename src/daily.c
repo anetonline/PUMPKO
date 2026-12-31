@@ -87,7 +87,9 @@ static void seance(void)
         if (((k == KEY_ENTER && n < 5) || k == ' ') && kr >= 0) k = ROWS[kr][kc];
         if (k >= 'A' && k <= 'Z') { if (n < 5) { typed[n++] = (char)k; typed[n] = 0; snd_sfx(SFX_SELECT); } continue; }
         if (k != KEY_ENTER) continue;
-        if (!curse_guess(&C, typed)) { say = n < 5 ? "\"FIVE letters,\" it spells. It's losing its patience." : "You asked that already. It laughs at you."; attr = ATTR(YELLOW, BLACK); snd_sfx(SFX_WRONG); continue; }
+        /* the board on disk has to be this one still: on two nodes at once, one would learn the word for the other */
+        { Curse now; if (!save_take(SLOT_CURSE, &now, sizeof now)) return; if (memcmp(&now, &C, sizeof C)) { save_put(SLOT_CURSE, 0, curse_score(&now), &now, sizeof now, 0); return; } }
+        if (!curse_guess(&C, typed)) { save_put(SLOT_CURSE, 0, curse_score(&C), &C, sizeof C, 0); say = n < 5 ? "\"FIVE letters,\" it spells. It's losing its patience." : "You asked that already. It laughs at you."; attr = ATTR(YELLOW, BLACK); snd_sfx(SFX_WRONG); continue; }
         if (!C.over) save_put(SLOT_CURSE, 0, curse_score(&C), &C, sizeof C, 0); else curse_settle();       /* asked is asked, whatever the line does */
         n = 0; typed[0] = 0; attr = ATTR(LCYAN, BLACK);
         if (C.over) break;

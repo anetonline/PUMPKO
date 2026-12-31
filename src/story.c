@@ -60,7 +60,7 @@ int story_saved(long *score) { int d; return save_look(STORY, sizeof N, score, &
 /* ------------------------------------------------------------------ */
 static void riddle(void)
 {
-    int q = (int)((N.w.stage + (N.w.solved ? 3 : 0)) & 7), out = -1, sel, i;
+    int q = N.mode == NIGHTMARE ? (int)(daily_seed(N.day, 8) % 8) : N.w.stage & 7, out = -1, sel, i;
     snd_music(MUS_WALK); snd_sfx(SFX_WHISPER);
     for (;;) {
         const char *item[3]; char line[3][60];
@@ -212,11 +212,12 @@ static int boss_fight(void)
         pause_ms(900);
         if (!N.f.over && N.f.turn % 4 == 0) { snprintf(l1, sizeof l1, "\"%s\"", b->taunt[N.f.turn / 4 % 4]); fight_text(b, -1, l1, ATTR(LRED, BLACK), NULL, 0); scr_flush(); snd_sfx(SFX_ROAR); pause_ms(1500); }
     }
-    N.fighting = 0; N.w.score += N.f.score; N.w.hp = N.f.hp; N.w.candy = N.f.candy; N.w.tonics = N.f.tonics;
-    if (N.f.over > 0) { snd_music(MUS_NONE); snd_sfx(SFX_WIN); quake(24, HD_BURST, 256, 70, 12); N.w.candy += 12; }
+    if (N.f.over > 0) { snd_music(MUS_NONE); snd_sfx(SFX_WIN); quake(24, HD_BURST, 256, 70, 12); }
     { char w[90]; snprintf(w, sizeof w, "%s", N.f.over > 0 ? "It's dead. Deader. +12 candy, and the way on is open." : "The night keeps what it takes."); fight_text(b, -1, N.f.over > 0 ? b->beaten : b->wins, N.f.over > 0 ? ATTR(LGREEN, BLACK) : ATTR(LRED, BLACK), w, ATTR(WHITE, BLACK)); }
     scr_flush(); pause_ms(700);
     hot_area(1, 1, 80, 24, ' '); scr_center(23, "Any key goes on", ATTR(DGRAY, BLACK)); scr_flush(); wait_key(30000);
+    /* only now, with nothing left to wait for: a line dropped before this comes back to a fight that's over, not to a boss who pays again */
+    N.fighting = 0; N.w.score += N.f.score; N.w.hp = N.f.hp; N.w.candy = N.f.candy + (N.f.over > 0 ? 12 : 0); N.w.tonics = N.f.tonics;
     return N.f.over > 0;
 }
 
@@ -312,9 +313,7 @@ static int walk(void)
             else if (N.mode == HUNT) { static const char *const Q = "Stop running?   Y it ends here   N keep running"; int x = 41 - (int)strlen(Q) / 2; st_banner(12, Q, ATTR(WHITE, RED)); hot_area(x + 16, 12, 14, 1, 'Y'); hot_area(x + 33, 12, 14, 1, 'N'); }
             else { static const char *const Q = "Leave?   S save the night   Y end it here   N stay"; int x = 41 - (int)strlen(Q) / 2; st_banner(12, Q, ATTR(WHITE, RED)); hot_area(x + 9, 12, 16, 1, 'S'); hot_area(x + 28, 12, 13, 1, 'Y'); hot_area(x + 44, 12, 6, 1, 'N'); }
             scr_flush();
-            ui_meanwhile = now_and_then;
             do { k = wait_key(PLAY_IDLE_MS); } while (stop == 2 && k != 'S' && k != 'Y' && k != 'N' && k != KEY_ESC && k != KEY_ENTER && k != KEY_NONE);
-            ui_meanwhile = NULL;
             if (stop == 2 && N.mode == HUNT && (k == 'S' || k == KEY_ENTER)) k = 'N';
             if (k == KEY_NONE || (stop == 2 && (k == 'S' || k == KEY_ENTER))) return -1;
             if (stop == 2 && k == 'Y') return -2;
@@ -406,8 +405,9 @@ static void go_on(void)
     view_place = NULL; view_look = N.mode == HUNT ? (int)(daily_seed(N.day, 5) % 8) : N.mode == NIGHTMARE ? boss_now() : -1;      /* a different place every night */
     if (N.mode == HUNT) view_place = "THE DAILY HUNT"; else if (N.mode == NIGHTMARE) view_place = "THE DAILY NIGHTMARE";
     s_live = 1; caps_month(N.w.month); keep(1);
+    ui_meanwhile = now_and_then;                             /* on every page: another node must never take this for a night cut short */
     for (;;) {
-        r = N.fighting ? 1 : walk();
+        r = N.fighting ? 1 : N.w.hp <= 0 ? 0 : walk();         /* died as the line dropped: still dead */
         term_hold_stop(); term_pad_map(NULL);
         if (r == 1) { r = boss_fight(); if (r == 1) {
             if (N.mode == NIGHTMARE) { N.w.score += 500 + N.w.hp * 5; the_end(" YOU WAKE UP ", "Your own bed. Your own hands. There's dirt under the nails, and a pumpkin seed on the pillow. It's still wet."); return; }

@@ -9,8 +9,10 @@
 #include <time.h>
 #ifdef _WIN32
 #include <process.h>
+#include <windows.h>
 #define getpid _getpid
 #else
+#include <dirent.h>
 #include <unistd.h>
 #endif
 Me g_me;
@@ -97,6 +99,51 @@ int me_save(void)
     if (fclose(f)) { remove(tmp); return 0; }
     g_me.known = 1;
     return replace_file(tmp, g_me.file);
+}
+
+static int same_name(const char *a, const char *b)
+{
+    char x[128], y[128];
+    const char *p = x, *q = y;
+    pipe_plain(x, sizeof x, a); pipe_plain(y, sizeof y, b);
+    for (;;) {                                               /* spaces don't either */
+        while (*p == ' ') p++;
+        while (*q == ' ') q++;
+        if (tolower((unsigned char)*p) != tolower((unsigned char)*q)) return 0;
+        if (!*p) return 1;
+        p++; q++;
+    }
+}
+static int his(const char *file, const char *handle)
+{
+    char path[300], line[256], name[128];
+    FILE *f;
+    size_t n = strlen(file);
+    int yes = 0;
+    if (strncmp(file, "profile-", 8) || n < 4 || strcmp(file + n - 4, ".tsv") || !strcmp(file, g_me.file + 5)) return 0;
+    snprintf(path, sizeof path, "data/%.280s", file);
+    if (!(f = fopen(path, "r"))) return 0;
+    if (fgets(line, sizeof line, f) && sscanf(line, "%120[^\t]", name) == 1) yes = same_name(name, handle);
+    fclose(f);
+    return yes;
+}
+int name_taken(const char *handle)
+{
+    int yes = 0;
+#ifdef _WIN32
+    WIN32_FIND_DATAA e;
+    HANDLE d = FindFirstFileA("data\\profile-*.tsv", &e);
+    if (d == INVALID_HANDLE_VALUE) return 0;
+    do yes = his(e.cFileName, handle); while (!yes && FindNextFileA(d, &e));
+    FindClose(d);
+#else
+    DIR *d = opendir("data");
+    struct dirent *e;
+    if (!d) return 0;
+    while (!yes && (e = readdir(d))) yes = his(e->d_name, handle);
+    closedir(d);
+#endif
+    return yes;
 }
 
 long utc_today(void)

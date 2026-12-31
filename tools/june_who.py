@@ -1,5 +1,6 @@
 """PUMPKO -- June: sunburned, and he loves it."""
 from kit import *
+import worn
 from june import *
 import october_art as oa
 BURNT = dict(skin=(226, 78, 46), rot=(250, 180, 150), flesh=(120, 30, 10), stem=(150, 120, 60), fire=((255, 255, 255), (255, 250, 170), (255, 246, 190), (250, 210, 70)))
@@ -19,8 +20,7 @@ def lobby():
     R = np.random.default_rng(6); [p.put(p.O(a * 640, 214 + b * 60, 3 + c * 5, 2 + c * 3) & ~p.O(a * 640, 214 + b * 60, 2 + c * 4, 1 + c * 2.2), V(255, 226, 170)) for a, b, c in R.random((70, 3))]
     [limb(p, [(x, 262), (x + 3 * np.sin(x), 226), (x + 8 * np.cos(x), 186 + x % 20)], 5, 14, (255, 226, 200), x, .1) if 0 else mix(p, blur((np.abs(p.x - x - 8 * np.sin(p.y * .08 + x)) < 7).astype(float) * (p.y > 150) * (p.y < 240), 5) * .3, (255, 240, 214)) for x in (90, 170, 250, 400, 470)]
     m = p.y > 262 + 5 * np.sin(p.x * .02); p.c[m] = (V(230, 176, 110) * (1 + .1 * noise(640, 304, 8, 3) + .1 * noise(640, 304, 2, 4))[..., None])[m]
-    def bust(p, cx): ball3(p, cx, 270, 98, 82, SKIN, 30, 5, rough=.3); c = (40, 120, 160); m = pmask(p, curve([(cx - 98, 300), (cx - 88, 226), (cx - 30, 204), (cx - 16, 250), (cx - 20, 310), (cx - 98, 300)], 6)) | pmask(p, curve([(cx + 98, 300), (cx + 88, 226), (cx + 30, 204), (cx + 16, 250), (cx + 20, 310), (cx + 98, 300)], 6)); form(p, m, c, 14, 6); [(p.oval(x, y, 9, 6, (250, 210, 90)), p.oval(x, y, 3, 2.4, (240, 90, 70))) for x, y in ((cx - 66, 238), (cx - 44, 268), (cx + 62, 244), (cx + 46, 276), (cx - 80, 280))]
-    patch(p, BURNT, hat, SKIN, bust, cy=130, R=92, hot=.9)
+    worn.dress_him(p, BURNT, 322, 134, 94, worn.body_jun, worn.jun_wear, None, SKIN, (40, 120, 160), (50, 140, 180), hot=.9, stem=False)
     [(ball3(p, x, 284, 8, 6, c, 2, x)) for x, c in ((26, SALT), (120, (250, 190, 170)), (196, SALT), (444, (250, 190, 170)), (520, SALT), (610, (250, 190, 170)))]; skull(p, 78, 280, 10); skull(p, 566, 282, 9); return vignette(p, .35)
 def grabbed(): return gotcha(BURNT, (255, 190, 70), SKIN, None, lambda p: (rays(p, 320, 150, 18, 400, (255, 220, 120), .5, 150), [mix(p, smooth(.1, .3, 1 - np.hypot((p.x - x) / 60, (p.y - y) / 40) + .5 * noise(p.w, p.h, 14, int(x))) * .5, (255, 206, 176)) for x, y in ((150, 60), (500, 250), (470, 40))], poly3(p, curve([(-10, 30), (120, -8), (320, -26), (520, -8), (650, 30), (520, 22), (320, 12), (120, 22), (-10, 30)], 8), STRAW, 10, 4)))
 def crab(p): ball3(p, 16, 19, 9.6, 6.6, (226, 70, 50), 3); [limb(p, [(16 + s * 8, 17), (16 + s * 12, 11), (16 + s * 11, 7)], 1.7, 1.4, (226, 70, 50), 5 + s, .1) for s in (-1, 1)]; [(ball3(p, 16 + s * 10.6, 5.6, 3.4, 3.4, (240, 90, 60)), p.poly([(16 + s * 10.6 - 1.4, 1), (16 + s * 10.6 + 1.4, 1), (16 + s * 10.6, 6)], (0, 0, 0))) for s in (-1, 1)]; grin(p, 16, 19, 7.4, (255, 250, 190))

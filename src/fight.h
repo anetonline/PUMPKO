@@ -23,7 +23,7 @@ typedef struct {
     int32_t month, boss, cls, turn, tell, rage;     /* rage: under half health, once */
     int32_t foe, foe_max, hp, hp_max, stamina, candy, tonics, blade, armor, open, combo, score;    /* open: the next blow counts double */
     /* the last turn, for telling it */
-    int32_t act, move, good, dealt, took, healed, tired, over;     /* over: 1 won, -1 lost */
+    int32_t act, move, good, dealt, took, healed, paid, over;     /* paid: right answers that earned points; over: 1 won, -1 lost */
 } Fight;
 typedef struct { int hp, hp_max, candy, tonics, blade, armor, cls; } Fighter;
 void fight_start(Fight *f, int month, int stage, const Fighter *me, uint32_t seed, int hard);

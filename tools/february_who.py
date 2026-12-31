@@ -1,5 +1,6 @@
 """PUMPKO -- February: he's cut himself into the shape of a heart, and he's brought flowers."""
 from kit import *
+import worn
 from february import RED, ROSE, BRASS, CREAM, WINE
 LOVE = dict(skin=(206, 40, 74), rot=(96, 12, 50), flesh=(92, 4, 30), stem=(70, 96, 50), fire=((255, 226, 230), (255, 70, 130), (255, 40, 100), (240, 10, 70)))
 SKINC = (120, 40, 60)
@@ -18,8 +19,7 @@ def lobby():
     p = Pic(640, 304); night(p, 232, top=(26, 6, 26), low=(116, 26, 60), seed=5, moon=(112, 56, 30)); town(p, (30, 10, 24), (44, 14, 32), (255, 130, 150)); ground(p, 234, 11, a=(54, 22, 34), b=(92, 40, 54)); fog(p, 176, 262, 31, .4, (180, 90, 120))
     for s in (-1, 1): drape_ = pmask(p, curve([(320 + s * 330, -4), (320 + s * 200, -4), (320 + s * 236, 70), (320 + s * 282, 130), (320 + s * 268, 190), (320 + s * 296, 310), (320 + s * 330, 310), (320 + s * 330, -4)], 8)); form(p, drape_, (150, 16, 44), 10, 3 + s, rough=.1); p.c[drape_] *= (.8 + .3 * np.sin(p.x * .32 + .02 * p.y))[..., None][drape_]; rose(p, 320 + s * 280, 132, 12)
     for x, y, r, k in ((150, 40, 7, 1), (214, 74, 5, 2), (452, 40, 8, 3), (486, 96, 5, 4), (180, 120, 4, 5), (420, 20, 4, 6)): glim(p, heart_(p, x, y, r), (240, 60, 100), (255, 30, 90), r * .8, .7); p.line(x, y + r * 1.4, x + 3, y + r * 5, .3, (190, 150, 160))
-    def bust(p, cx): robe(p, cx, 196, 60, 112, (40, 16, 34), 3, 304); p.poly([(cx - 26, 200), (cx + 26, 200), (cx, 270)], CREAM); [p.oval(cx + a * 9 + (i % 2) * 5 - 2, 206 + i * 12, 12 - i * 1.6, 7, CREAM, 1.1 - .05 * i) for i in range(5) for a in (-1, 1)]; glim(p, heart_(p, cx, 270, 7), (255, 70, 110), (255, 20, 80), 6)
-    patch(p, LOVE, dress, SKINC, bust, cy=126, R=106)
+    worn.dress_him(p, LOVE, 322, 130, 100, worn.body_feb, worn.feb_wear, None, SKINC, (52, 22, 42), (236, 222, 206))
     for i, (x, y) in enumerate(((96, 284), (132, 292), (226, 290), (430, 292), (516, 286), (556, 292), (470, 280))): sheet_(p, x, y, i * .9); 
     for i, x in enumerate((70, 160, 250, 398, 494, 586)): limb(p, [(x, 304), (x + 2, 292), (x - 1, 282)], 1.3, .9, (50, 96, 48), i); rose(p, x - 1, 279, 6 + i % 3)
     R = np.random.default_rng(3); [p.oval(R.random() * 640, R.random() * 304, 2 + R.random() * 1.6, 1.2 + R.random(), (214, 40, 70)) for i in range(60)]; return vignette(p, .5)

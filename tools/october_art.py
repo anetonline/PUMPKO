@@ -44,14 +44,14 @@ def carve(p, m, hot=1., rim=2.2):
     """a hole cut in the shell: thick flesh at the edge, candlelight inside"""
     edge = blur(m, rim) ; inner = m & (blur(m, rim * .8) > .72)
     p.put(m, V(*FLESH)); g = smooth(0, 1, np.clip((p.y - p.y[m].min()) / (np.ptp(p.y[m]) + 1e-6), 0, 1)); fire = V(*FIRE[0]) * (g[..., None]) + V(*FIRE[1]) * (1 - g[..., None]); p.put(inner, fire * hot); return m
-def head(p, cx, cy, R, mood=0, rot=1., hot=1., seed=3, squash=.84):
+def head(p, cx, cy, R, mood=0, rot=1., hot=1., seed=3, squash=.84, stem=True):
     """his head: ribbed, rotten, lit from inside.  mood 0 grin, 1 gaping, 2 out cold"""
     u = (p.x - cx) / R; v = (p.y - cy) / (R * squash); d = np.sqrt(u * u + v * v); lob = np.arctan2(v, u); shell = d < 1 + .035 * np.cos(lob * 9 + .6) + .012 * noise(p.w, p.h, R * .3, seed)
     w = np.clip(u / np.sqrt(np.clip(1 - v * v * .82, .06, 1)), -1, 1); rib = np.abs(np.cos(np.arcsin(w) * 4.5)); f = (.34 + .66 * rib ** .55) * np.clip(1.06 - .62 * d ** 2.4 - .30 * (u * .5 + v * .75), .1, 1.4) * (1 + .10 * noise(p.w, p.h, 3, seed + 1))
     sick = smooth(.12, .5, noise(p.w, p.h, R * .55, seed + 2) + .35 * v) * min(.92, .75 * rot); col = SKIN * (1 - sick[..., None]) + V(*ROT) * sick[..., None]; p.put(shell, col, f)
     # the stem, a dead twist
-    limb(p, [(cx - R * .02, cy - R * squash * .86), (cx + R * .05, cy - R * squash * 1.12), (cx + R * .24, cy - R * squash * 1.3), (cx + R * .33, cy - R * squash * 1.22)], R * .13, R * .06, STEM, seed, .3)
-    X = lambda x: cx + x * R; Y = lambda y: cy + y * R * squash; holes = np.zeros(p.a.shape, bool)
+    if stem: limb(p, [(cx - R * .02, cy - R * squash * .86), (cx + R * .05, cy - R * squash * 1.12), (cx + R * .24, cy - R * squash * 1.3), (cx + R * .33, cy - R * squash * 1.22)], R * .13, R * .06, STEM, seed, .3)
+    X = lambda x: cx + x * R; Y = lambda y: cy + y * R * squash; holes = np.zeros(p.a.shape, bool); eyes = holes
     if mood == 2:
         for sx in (-1, 1):
             for a, b in (((.2, -.36), (.56, -.06)), ((.56, -.36), (.2, -.06))): p.line(X(sx * a[0]), Y(a[1]), X(sx * b[0]), Y(b[1]), R * .035, (30, 12, 4))
@@ -60,6 +60,7 @@ def head(p, cx, cy, R, mood=0, rot=1., hot=1., seed=3, squash=.84):
             k = 1.12 if sx < 0 else .94; pts = [(X(sx * .13 * k), Y(-.10)), (X(sx * .30 * k), Y(-.30)), (X(sx * .66 * k), Y(-.52 * k)), (X(sx * .60 * k), Y(-.18)), (X(sx * .38 * k), Y(-.03))]; m = pmask(p, pts); carve(p, m, hot, R * .026); holes |= m
             q = p.O(X(sx * .40 * k), Y(-.22), R * .035, R * .085); p.put(q & m, V(20, 4, 0))
         m = pmask(p, [(X(-.02), Y(-.02)), (X(.09), Y(.15)), (X(.01), Y(.11)), (X(-.09), Y(.16))]); carve(p, m, hot * .9, R * .02); holes |= m
+    eyes = holes.copy()
     # the mouth: a grin wider than it ought to be, then teeth
     drop = {0: .0, 1: .34, 2: -.1}[mood]; n = 60; t = np.linspace(-1, 1, n); up = .30 + .20 * (1 - np.abs(t) ** 1.6) - .36 * np.abs(t) ** 3 + 0 * t; lo = up + (.10 + .24 * (1 - t * t) ** .7) + drop * (1 - t * t) ** .8; lo[0] = up[0]; lo[-1] = up[-1]; R0 = np.random.default_rng(seed + 9)
     top = [(X(.80 * a), Y(b)) for a, b in zip(t, up)]; bot = [(X(.80 * a), Y(b)) for a, b in zip(t, lo)]; m = pmask(p, top + bot[::-1]); teeth = np.zeros_like(m)
@@ -72,7 +73,7 @@ def head(p, cx, cy, R, mood=0, rot=1., hot=1., seed=3, squash=.84):
         p.line(X(a), Y(b), X(c2), Y(d2), R * .014, (40, 14, 6))
         for k in range(4): s = (k + .5) / 4; x, y = a + (c2 - a) * s, b + (d2 - b) * s; p.line(X(x - .06), Y(y + .05), X(x + .06), Y(y - .05), R * .012, (24, 10, 8))
     if mood != 2: glow(p, holes, FIRE[2], R * .11, .55 * hot); glow(p, holes, FIRE[3], R * .035, .4 * hot)
-    return holes
+    p.him = dict(shell=shell, holes=holes, eyes=eyes, mouth=m, teeth=m & teeth, fire=FIRE[2], skin=SKIN); return holes      # for what he wears: worn.py
 def night(p, horizon, top=(6, 8, 22), low=(40, 22, 44), seed=1, moon=None):
     t = np.clip(p.y / horizon, 0, 1)[..., None]; p.c[:] = V(*top) * (1 - t) + V(*low) * t; p.a[:] = 1
     if moon:
@@ -131,7 +132,9 @@ def wear(p, cx, cy, R, night, squash=.84):
         hot = np.zeros(p.a.shape, bool)
         for sx, k in ((-1, 1.1), (1, .95)):
             x, y, r = X(sx * .37), Y(-.26), R * .20 * k; m = p.O(x - r * .5, y - r * .3, r * .62, r * .58) | p.O(x + r * .5, y - r * .3, r * .62, r * .58) | pmask(p, [(x - r * 1.07, y - r * .1), (x + r * 1.07, y - r * .1), (x, y + r * 1.25)]); p.put(blur(m.astype(float), R * .02) > .15, V(50, 6, 16)); round3(p, m, (250, 50, 90), R * .06, 6); hot |= m; limb(p, [(x, y + r), (x + 1, y + r * 1.9), (x, y + r * 2.6)], R * .03, R * .014, (190, 14, 40), 6, .1)
-        glow(p, hot, (255, 40, 90), R * .10, .8); p.line(X(-1.24), Y(-.80), X(-.80), Y(-.62), R * .025, (150, 110, 60)); p.line(X(.84), Y(-.1), X(1.24), Y(.08), R * .025, (150, 110, 60)); p.poly([(X(1.24), Y(-.06)), (X(1.44), Y(.16)), (X(1.16), Y(.18))], (190, 192, 200)); [p.line(X(-1.24 + i * .07), Y(-.80 + i * .03), X(-1.32 + i * .07), Y(-.98 + i * .03), R * .02, (200, 40, 50)) for i in range(3)]
+        glow(p, hot, (255, 40, 90), R * .10, .8)
+        if R > 45: return p
+        p.line(X(-1.24), Y(-.80), X(-.80), Y(-.62), R * .025, (150, 110, 60)); p.line(X(.84), Y(-.1), X(1.24), Y(.08), R * .025, (150, 110, 60)); p.poly([(X(1.24), Y(-.06)), (X(1.44), Y(.16)), (X(1.16), Y(.18))], (190, 192, 200)); [p.line(X(-1.24 + i * .07), Y(-.80 + i * .03), X(-1.32 + i * .07), Y(-.98 + i * .03), R * .02, (200, 40, 50)) for i in range(3)]
     elif night == 7:                                    # a clown.  Of course it's a clown
         for sx in (-1, 1):
             for i, (x, y, r) in enumerate(((.86, -.52, .26), (1.06, -.24, .24), (.70, -.84, .24), (1.02, .04, .18))): round3(p, p.O(X(sx * x), Y(y), R * r, R * r), (210, 40, 60) if sx < 0 else (60, 170, 80), R * .10, 20 + i)
@@ -161,15 +164,21 @@ def lobby(who=0):
     x = 520; p.poly([(x, 206), (x, 130), (x + 14, 92), (x + 28, 130), (x + 28, 206)], (10, 9, 17)); p.oval(x + 14, 140, 6, 6, (190, 170, 110)); p.line(x + 14, 140, x + 14, 135, .7, (20, 10, 10)); p.line(x + 14, 140, x + 18, 142, .7, (20, 10, 10)); p.line(x + 14, 92, x + 14, 80, 1, (10, 9, 17)); p.line(x + 10, 85, x + 18, 85, 1, (10, 9, 17))
     ground(p, 232, 11); dead_tree(p, 48, 292, 250, 7, lean=-.08); dead_tree(p, 602, 296, 230, 22, lean=.1); fog(p, 176, 262, 31, .55)
     # him
-    cx, cy = 322, 128; col = (58, 66, 26)
+    cx, cy = 322, 128; col = (58, 66, 26); bare = p.c.copy()
     limb(p, [(cx - 34, 214), (cx - 96, 206), (cx - 146, 240), (cx - 168, 262)], 16, 8, col, 41); limb(p, [(cx + 34, 214), (cx + 98, 202), (cx + 150, 236), (cx + 170, 258)], 16, 8, col, 42); limb(p, [(cx, 196), (cx + 4, 240), (cx - 6, 304)], 34, 40, (40, 30, 22), 43)
     for i in range(9): a = -40 + i * 10; limb(p, [(cx + a * .5, 204), (cx + a * 1.2, 236 + (i % 3) * 8), (cx + a * 1.5, 270 + (i % 4) * 8)], 5, 1.6, (70, 58, 34), 60 + i)
-    if not who: head(p, cx, cy, 116, 0, 1., 1.05)
-    else:
-        keep = SKIN; SKIN = V(92, 58, 40) if who == 3 else keep; head(p, cx, 146, 94, 0, .0 if who == 3 else 1., 1.05); SKIN = keep; wear(p, cx, 146, 94, who)
+    import worn
+    y, r = (146, 94) if who else (cy, 116); worn.night_behind(p, who, cx, y, r, r * .84); him = np.abs(p.c - bare).sum(-1) > 1
+    keep = SKIN; SKIN = V(92, 58, 40) if who == 3 else keep; head(p, cx, y, r, 0, .0 if who == 3 else 1., 1.05, stem=who not in (3, 4, 5, 8)); g = worn.On(p, cx, y, r, .84); SKIN = keep
+    near = blur(worn.shift(g.shell, 3, 15).astype(float), 9) * .75; near[g.shell | ~him] = 0; p.c *= (1 - near)[..., None]
+    if who:
+        worn.night_wear(p, g, who)
         R2 = np.random.default_rng(who)
         if who in (3, 4, 5): [p.oval(R2.random() * 640, R2.random() * 304, r, r, (214, 220, 236)) for r in .5 + R2.random(170) * 1.3]
-        if who == 3: [form_link(p, cx - 200 + i * 9, 206 + 26 * np.sin(i * .13) + (i % 2) * 2, i) for i in range(46)]
+        if who == 3:                                      # a chain, from hand to hand
+            L = [(cx - 166 + i * 8.3, 290 - 34 * (i / 20. - 1) ** 2 + (i % 2) * 1.6) for i in range(41)]; m = np.zeros(p.a.shape, bool)
+            for x, y in L: m |= p.O(x + 1, y + 6, 6, 3.6)
+            p.c *= (1 - .55 * blur(m.astype(float), 2))[..., None]; [form_link(p, x, y, i) for i, (x, y) in enumerate(L)]
         if who == 6: [glow(p, m, (200, 20, 60), 5, .5) or p.put(m, V(220, 40, 80)) for m in (heart(p, 20 + R2.random() * 600, 10 + R2.random() * 170, 3 + R2.random() * 5) for i in range(16))]
         if who == 8: [witch(p, x, y, s) for x, y, s in ((88, 50, 1.), (520, 40, 1.2), (580, 92, .8), (190, 96, .7))]
         if who == 1: [head(p, 24 + i * 66, 190 + 8 * (i % 2), 9, i % 2, .5, 1., 200 + i) for i in range(10) if not 3 < i < 6]

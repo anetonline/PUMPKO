@@ -1,5 +1,6 @@
 """PUMPKO -- January: him, what walks around, and what it looks like when you call.  He's a snowman this month."""
 from kit import *
+import worn
 from january import SNOW
 FROST = dict(skin=(150, 190, 222), rot=(62, 92, 140), flesh=(40, 70, 120), stem=(96, 112, 132), fire=((244, 253, 255), (70, 160, 255), (50, 140, 255), (20, 90, 230)))
 STICK, KNIT = (78, 58, 48), (176, 30, 44)
@@ -14,8 +15,8 @@ def tophat(p, X, Y, k, tilt=.12):
     t = lambda pts: [(X + a * k - b * k * tilt, Y + b * k + a * k * tilt) for a, b in pts]
     form(p, pmask(p, t([(-.62, 0), (-.68, -1.05), (.66, -1.05), (.60, 0)])), (34, 32, 46), k * .3, 3, amb=.5); p.poly(t([(-.63, -.08), (-.65, -.32), (.62, -.32), (.61, -.08)]), KNIT); form(p, pmask(p, t([(-1, -.07), (1, -.07), (1.02, .07), (-1.02, .07)])), (40, 38, 54), k * .06, 4, amb=.6)
     form(p, pmask(p, t([(-.70, -1.05), (-.4, -1.17), (.1, -1.13), (.5, -1.18), (.68, -1.05), (.3, -.99), (-.3, -1.01)])), SNOW, k * .06, 5, amb=.7)
-def icehead(p, cx, cy, R, mood=0, hot=1., seed=3, squash=.84, hat=True):
-    with oa.dressed(**FROST): m = head(p, cx, cy, R, mood, .8, hot, seed, squash)
+def icehead(p, cx, cy, R, mood=0, hot=1., seed=3, squash=.84, hat=True, stem=True):
+    with oa.dressed(**FROST): m = head(p, cx, cy, R, mood, .8, hot, seed, squash, stem)
     H = R * squash; Rn = np.random.default_rng(seed)
     if mood != 2 and R > 14:                              # what ran out of the mouth, and froze
         for i in range(9): u = -.62 + i * .155; y = cy + H * (.66 - .5 * u * u); h = R * (.08 + .2 * Rn.random()); p.poly([(cx + u * R - R * .03, y), (cx + u * R + R * .03, y), (cx + u * R + R * .006, y + h)], (196, 228, 250))
@@ -39,15 +40,15 @@ def lobby():
         p.poly([(x, y + 14), (x, y - h), (x + w / 2, y - h - 15), (x + w, y - h), (x + w, y + 14)], (22, 26, 44)); p.poly([(x - 3, y - h + 2), (x + w / 2, y - h - 19), (x + w + 3, y - h + 2), (x + w / 2, y - h - 11)], (186, 202, 226))
         for k in range(2):
             if R.random() < .6: X, Y = x + 4 + k * w * .45, y - h * .6; p.rect(X, Y, 5, 7, (150, 206, 246)); glow(p, p.R(X, Y, 5, 7), (40, 110, 200), 3, .5)
-    x = 508; p.rect(x, 92, 34, 124, (26, 30, 50)); p.poly([(x - 7, 96), (x + 17, 36), (x + 41, 96)], (190, 206, 230)); p.poly([(x + 3, 97), (x + 17, 58), (x + 31, 97)], (34, 40, 64))      # the clock.  Guess
-    m = p.O(x + 17, 114, 14, 14); glow(p, m, (90, 170, 255), 12, .8); p.put(m, V(214, 236, 255)); [p.line(x + 17 + 11 * np.sin(k * np.pi / 6), 114 - 11 * np.cos(k * np.pi / 6), x + 17 + 13 * np.sin(k * np.pi / 6), 114 - 13 * np.cos(k * np.pi / 6), .5, (20, 24, 50)) for k in range(12)]; p.line(x + 17, 114, x + 17, 103, .8, (14, 16, 40)); p.line(x + 17, 114, x + 16.2, 107, 1.2, (14, 16, 40))
+    x = 508; p.rect(x, 92, 34, 124, (26, 30, 50)); p.poly([(x - 7, 96), (x + 17, 36), (x + 41, 96)], (190, 206, 230)); p.poly([(x + 17, 36), (x + 41, 96), (x + 17, 96)], (138, 154, 186))      # the clock.  Guess
+    m = p.O(x + 17, 114, 14, 14); p.oval(x + 17, 114, 16, 16, (12, 14, 26)); glow(p, m, (90, 170, 255), 3, .35); p.rect(x - 3, 127, 40, 4, (176, 192, 220)); p.put(m, V(214, 236, 255)); [p.line(x + 17 + 11 * np.sin(k * np.pi / 6), 114 - 11 * np.cos(k * np.pi / 6), x + 17 + 13 * np.sin(k * np.pi / 6), 114 - 13 * np.cos(k * np.pi / 6), .5, (20, 24, 50)) for k in range(12)]; p.line(x + 17, 114, x + 17, 103, .8, (14, 16, 40)); p.line(x + 17, 114, x + 16.2, 107, 1.2, (14, 16, 40))
     for i in range(7): h = 5 + R.random() * 16; X = x + 2 + i * 5; p.poly([(X - 1.6, 128), (X + 1.6, 128), (X + .2, 128 + h)], (180, 214, 242))
     ground(p, 234, 11, a=(108, 128, 162), b=(178, 194, 220)); dead_tree(p, 44, 292, 246, 7, (40, 42, 60), lean=-.08); dead_tree(p, 606, 296, 226, 22, (40, 42, 60), lean=.1); fog(p, 176, 262, 31, .4, (120, 150, 196))
     for x, y, h in ((196, 262, 40), (438, 258, 36), (470, 272, 46)):      # people, on their way home
         q = p.O(x, y - h * .84, h * .11, h * .13) | pmask(p, [(x - h * .2, y), (x - h * .17, y - h * .66), (x, y - h * .74), (x + h * .17, y - h * .66), (x + h * .2, y)]) | pmask(p, [(x + h * .1, y - h * .62), (x + h * .42, y - h * .82), (x + h * .44, y - h * .76), (x + h * .14, y - h * .48)]); form(p, q, (140, 190, 236), h * .07, int(x), amb=.6); p.oval(x, y + 1, h * .4, 3, (196, 210, 232)); p.oval(x, y - h * .81, h * .04, h * .05, (20, 30, 60))
-    cx, cy = 322, 124; ball(p, cx, 304, 116, 66, 11, .42); ball(p, cx, 238, 80, 48, 12, .46)
-    for s in (-1, 1): twig(p, cx + s * 66, 230, s, 82, 8, 40 + s)
-    [p.oval(cx + 3 * (i % 2), 238 + i * 21, 5, 5, (24, 22, 34)) for i in range(3)]; icehead(p, cx, cy, 108); scarf(p, cx, 200, 76, 17)
+    cx, cy = 322, 132; ball(p, cx, 304, 116, 66, 11, .42); ball(p, cx, 238, 80, 48, 12, .46)
+    for s in (-1, 1): q = blur(p.O(cx + s * 58, 229, 14, 13).astype(float), 3) * .75 * (np.abs(p.x - cx) < 78); p.c *= (1 - q)[..., None]; twig(p, cx + s * 60, 226, s, 86, 8, 40 + s)
+    [(ball(p, cx + 3 * (i % 2), 244 + i * 20, 7, 6.6, 9, .1), worn.ball(p, cx + 3 * (i % 2), 243.4 + i * 20, 5, 4.8, (46, 42, 56), i, .3)) for i in range(3)]; worn.jan_scarf(p, cx, 199, 74, 13); B = p.y > 180; icehead(p, cx, cy, 98, hat=False, squash=.90, stem=False); g = worn.On(p, cx, cy, 98, .90); near = blur(worn.shift(g.shell, 3, 13).astype(float), 8) * .62; near[g.shell | ~(B & (np.abs(p.x - cx) < 116))] = 0; p.c *= (1 - near)[..., None]; worn.jan_hat(p, g)
     for i, (x, r) in enumerate(((92, 13), (146, 9), (236, 8), (404, 8), (512, 12), (560, 10))): snowman(p, x, 294 - (i % 3) * 5, r, i + 1)
     snowfall(p, 230, 6, 1.9); fog(p, 246, 330, 52, .25, (150, 170, 206)); return vignette(p, .5)
 def grabbed():

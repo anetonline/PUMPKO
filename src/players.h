@@ -15,6 +15,7 @@ void cfg_load(void);
 int  cfg_setup(void);                                /* asks the sysop; 0 if it's saved */
 int  me_load(const char *caller_id);                       /* 0: the drop file names nobody */
 int  me_save(void);
+int  name_taken(const char *handle);                /* by another player here; colors and capitals don't make it a new one */
 long utc_today(void);                                      /* yyyymmdd */
 int  hall_record(int board, long score, const char *what, long day);      /* its place, 1-HALL, or 0; day 0: best ever */
 int  hall_load(int board, long day, Hall *h, int max);     /* each player's best */
