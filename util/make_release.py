@@ -69,12 +69,15 @@ def windows(name, d, strip, tmp):
     f = files(True); f['PUMPKO.exe'] = program(d, strip, PROGRAM + '.exe', tmp); cc = ['i686-w64-mingw32-gcc', '-O2', '-Wall', '-Wextra', '-s', '-static', '-DAPP_VERSION="%s"' % VER, '-I' + str(tmp)]
     der = subprocess.run(['openssl', 'pkey', '-pubin', '-in', 'updater/release-public.pem', '-outform', 'DER'], check=True, capture_output=True).stdout
     (tmp / 'public-key.h').write_text('static const unsigned char update_public_der[] = {%s};\n' % ','.join(map(str, der)))
-    subprocess.run(cc + ['-DGAME="%s"' % GAME, '-DREPO="%s"' % REPO, '-DPLATFORM="%s"' % name, '-o', str(tmp / 'u.exe'), 'updater/update-win32.c', '-lwinhttp', '-ladvapi32', '-lcrypt32'], check=True); f['PUMPKO-UPDATE.exe'] = (tmp / 'u.exe').read_bytes()
+    # without a manifest Windows takes any 32-bit program called setup or update for one that needs an administrator
+    manifest = '1 24 "%s"\n' % (ROOT / 'updater/windows.manifest'); (tmp / 'u.rc').write_text(manifest); subprocess.run(['i686-w64-mingw32-windres', str(tmp / 'u.rc'), '-O', 'coff', '-o', str(tmp / 'u.o')], check=True)
+    subprocess.run(cc + ['-DGAME="%s"' % GAME, '-DREPO="%s"' % REPO, '-DPLATFORM="%s"' % name, '-o', str(tmp / 'u.exe'), 'updater/update-win32.c', str(tmp / 'u.o'), '-lwinhttp', '-ladvapi32', '-lcrypt32'], check=True); f['PUMPKO-UPDATE.exe'] = (tmp / 'u.exe').read_bytes()
     n = sorted(f, key=lambda p: (p.startswith('art/'), p)); assert len(n) <= 64
     for i, p in enumerate(n): (tmp / ('r%d' % i)).write_bytes(f[p])
-    (tmp / 'payload.rc').write_text(''.join('%d RCDATA "%s"\n' % (2000 + i, tmp / ('r%d' % i)) for i in range(len(n)))); (tmp / 'payload.h').write_text('static const char *const paths[] = { %s };\n' % ', '.join('"%s"' % p.replace('/', '\\\\') for p in n))
+    (tmp / 'payload.rc').write_text(manifest + ''.join('%d RCDATA "%s"\n' % (2000 + i, tmp / ('r%d' % i)) for i in range(len(n)))); (tmp / 'payload.h').write_text('static const char *const paths[] = { %s };\n' % ', '.join('"%s"' % p.replace('/', '\\\\') for p in n))
     subprocess.run(['i686-w64-mingw32-windres', str(tmp / 'payload.rc'), '-O', 'coff', '-o', str(tmp / 'payload.o')], check=True)
     subprocess.run(cc + ['-mwindows', '-o', str(tmp / 'setup.exe'), 'installer/setup-windows.c', str(tmp / 'payload.o'), '-luser32', '-lgdi32'], check=True)
+    assert all(b'level="asInvoker"' in (tmp / e).read_bytes() for e in ('u.exe', 'setup.exe'))
     return pack(name, 'PUMPKO-SETUP.exe', (tmp / 'setup.exe').read_bytes(), True)
 def had(name):
     """a package made on another computer, with its line in the list, if it's this version and whole"""

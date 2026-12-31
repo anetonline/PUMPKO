@@ -215,7 +215,10 @@ static int update(int check, const char *dir)
     if (!ok) { puts("Can't write the installer. Is the disk full?"); DeleteFileA(exe); return 1; }
     /* new callers are told to come back later; then nobody may be left inside */
     snprintf(gate, sizeof gate, "%s\\.%s-maintenance", s_root, low);
-    if ((h = CreateFileA(gate, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL)) == INVALID_HANDLE_VALUE) { printf("Another update is running. If it isn't, delete %s\n", gate); DeleteFileA(exe); return 1; }
+    if ((h = CreateFileA(gate, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL)) == INVALID_HANDLE_VALUE) {
+        if (GetLastError() == ERROR_ACCESS_DENIED) puts("Windows doesn't let you change this folder: right-click " GAME "-UPDATE and choose\nRun as administrator.");
+        else printf("Another update is running. If it isn't, delete %s\n", gate);
+        DeleteFileA(exe); return 1; }
     CloseHandle(h);
     if (busy()) { puts("Somebody is playing. Try again when they're done."); ok = 1; }
     else if ((ok = run(exe))) printf(GAME " is now %s.\n", ver);

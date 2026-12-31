@@ -38,8 +38,9 @@ class Call:
         lis.close()
         with open(os.path.join(self.cwd, "door32.sys"), "w") as f:
             f.write("2\n%d\n38400\nTEST\n1\n%s\n%s\n100\n120\n1\n1\n" % (door.fileno(), name, name))
-        self.p = subprocess.Popen(cmd + ["-D", "door32.sys"], cwd=self.cwd, pass_fds=(door.fileno(),),
-                                  env=dict(os.environ, **(env or {})))
+        door.set_inheritable(True)                    # Windows has no pass_fds
+        self.p = subprocess.Popen(cmd + ["-D", "door32.sys"], cwd=self.cwd, env=dict(os.environ, **(env or {})),
+                                  **({"close_fds": False} if os.name == "nt" else {"pass_fds": (door.fileno(),)}))
         door.close()
 
     def answer(self, d):
@@ -160,8 +161,8 @@ class Call:
             rc = self.p.wait(20)
         except subprocess.TimeoutExpired:
             self.fail("still running 20 seconds after the caller hung up")
-        if rc < 0:
-            self.fail("killed by signal %d after the caller hung up" % -rc)
+        if rc < 0 or rc > 255:
+            self.fail("killed by signal %d, or crashed, after the caller hung up" % -rc)
         print("  ok: ends after a hang-up, exit code", rc, flush=True)
         shutil.rmtree(self.dir, ignore_errors=True)
 

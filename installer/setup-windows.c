@@ -21,7 +21,13 @@ static HINSTANCE s_app;
 static char s_err[600];
 
 static int there(const char *p) { return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES; }
-static int fail(const char *what, const char *which) { snprintf(s_err, sizeof s_err, "%s %s (Windows error %lu)", what, which, (unsigned long)GetLastError()); return 0; }
+static int fail(const char *what, const char *which)
+{
+    DWORD e = GetLastError();
+    snprintf(s_err, sizeof s_err, "%s %s (Windows error %lu)%s", what, which, (unsigned long)e,
+             e == ERROR_ACCESS_DENIED ? "\n\nWindows doesn't let you change that folder: right-click this program and choose Run as administrator." : "");
+    return 0;
+}
 static int make_dirs(const char *path)
 {
     char b[MAX_PATH];
