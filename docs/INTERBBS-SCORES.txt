@@ -1,0 +1,35 @@
+PUMPKO 3.0 - INTERBBS SCORES
+============================
+
+The scores page shows this BBS beside all BBSes: the best stories, and the
+three dailies, best ever and today's. Sharing goes through the A-Net Score Hub
+(scores.a-net.online).
+
+TURN IT ON:  PUMPKO --scores-config
+If 1.x or 2.0 shared scores here, 3.0 already does, with the same credentials.
+If your BBS shares scores in another A-Net game, give the path to that game's
+scores.json or hub/sync.json: the hub doesn't enroll the same BBS name twice.
+A new BBS is enrolled on the spot. Answer N to turn sharing off.
+
+HOW IT WORKS
+A finished night goes into data/interbbs-queue/ and is sent from there, signed
+with your credentials. If the hub can't be reached it stays there until it can,
+and nothing counts twice. A daily that can't be sent before midnight UTC is
+dropped from that day's board. None of this holds up the game.
+
+Only the player's name without its colors, the score, the game and the name of
+your BBS are sent.
+
+THE BOARDS ON THE HUB
+  pumpko3        the stories
+  pumpko3-night  the Daily Nightmare
+  pumpko3-hunt   the Daily Hunt
+  pumpko3-curse  the Daily Curse
+  pumpko         1.x and 2.0: "Classic", nothing is added to it any more
+Best-ever scores have the mode "story", the day's have "daily".
+
+NEEDS: curl on Linux, the Pi and FreeBSD (pkg install curl); macOS and Windows
+have what they need. Windows 7 needs TLS 1.2 turned on.
+
+scores.json is private. If setup ran under another account than the BBS, let
+the BBS read it (a shared group and mode 640), never everybody.

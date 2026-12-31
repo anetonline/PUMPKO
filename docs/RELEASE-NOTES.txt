@@ -1,0 +1,22 @@
+PUMPKO 3.0.0
+============
+A new game, built on the old one's bones.
+
+- You walk now. Every place is a dark place to explore, with things in it that
+  hunt you, traps, secrets, hollow walls, riddles and somewhere to hide.
+- PUMPKO hunts you all year, dressed for the month. You can't kill him.
+- All twelve months, eight places each: 96 bosses who tell you what they're
+  about to do, if you listen. Every month has its own art, words and monsters.
+- Three dailies: the Nightmare, the Hunt and the Curse.
+- Eight nights of the year that have rules of their own.
+- HD pictures, jump scares, sound and music in SyncTERM 2.0, half-block art in
+  16, 256 or all colors everywhere else.
+- Mouse and gamepad. Hold a key to keep walking.
+- Saved nights. A dropped line loses nothing.
+- InterBBS scores for the stories and each daily, and the shared chat lobby.
+- FreeBSD and macOS versions.
+- PUMPKO-UPDATE gets new versions from GitHub, by itself if you like.
+- New installers. install-xtrn.ini for Synchronet.
+
+From 1.x and 2.0 players, credentials, settings and the old scores are kept
+("Classic" on the scores page).

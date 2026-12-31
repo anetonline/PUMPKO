@@ -1,0 +1,2135 @@
+/* OpenDoors Online Software Programming Toolkit
+ * (C) Copyright 1991 - 1999 by Brian Pirie.
+ *
+ * Oct-2001 door32.sys/socket modifications by Rob Swindell (www.synchro.net)
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ *
+ *
+ *        File: ODCore.c
+ *
+ * Description: Implements the core of OpenDoors, including chat mode
+ *              and standard input/output functions that are
+ *              used throughout OpenDoors.
+ *
+ *   Revisions: Date          Ver   Who  Change
+ *              ---------------------------------------------------------------
+ *              Oct 13, 1994  6.00  BP   New file header format.
+ *              Oct 19, 1994  6.00  BP   Changed paging hours logic.
+ *              Oct 21, 1994  6.00  BP   Further isolated com routines.
+ *              Oct 22, 1994  6.00  BP   Name case conversion /w punct.
+ *              Dec 08, 1994  6.00  BP   Allow custom chat mode deactivation.
+ *              Dec 09, 1994  6.00  BP   Remove global dir entry structure.
+ *              Dec 13, 1994  6.00  BP   Remove include of dir.h.
+ *              Dec 31, 1994  6.00  BP   Remove #ifndef USEINLINE DOS code.
+ *              Dec 31, 1994  6.00  BP   Remove old multitasker definitions.
+ *              Jan 01, 1995  6.00  BP   Don't use ODComInbound().
+ *              Jan 01, 1995  6.00  BP   _waitdrain() -> ODWaitDrain().
+ *              Jan 01, 1995  6.00  BP   Use new millisecond timer functions.
+ *              Jan 01, 1995  6.00  BP   Remove od_init() from _remotechar()
+ *              Jan 01, 1995  6.00  BP   Split off odkrnl.c from odcore.c
+ *              Aug 19, 1995  6.00  BP   32-bit portability.
+ *              Nov 11, 1995  6.00  BP   Moved first_word() to odlist.c
+ *              Nov 11, 1995  6.00  BP   Removed register keyword.
+ *              Nov 14, 1995  6.00  BP   Added include of odscrn.h.
+ *              Nov 16, 1995  6.00  BP   Create odcore.h.
+ *              Nov 17, 1995  6.00  BP   Use new input queue mechanism.
+ *              Dec 12, 1995  6.00  BP   Added od_set_color().
+ *              Dec 12, 1995  6.00  BP   Added entry, exit and kernel macros.
+ *              Dec 13, 1995  6.00  BP   Moved chat mode code to ODKrnl.h.
+ *              Dec 19, 1995  6.00  BP   Request reason for chat outside hours.
+ *              Dec 23, 1995  6.00  BP   Allow space to continue at page pause.
+ *              Dec 24, 1995  6.00  BP   Added abtGreyBlock.
+ *              Dec 30, 1995  6.00  BP   Added ODCALL for calling convention.
+ *              Jan 03, 1996  6.00  BP   Use OD_API_VAR_DEFN for od_control.
+ *              Jan 04, 1996  6.00  BP   tODInQueueEvent -> tODInputEvent.
+ *              Jan 23, 1996  6.00  BP   No od_set_statusline() under Win32.
+ *              Jan 30, 1996  6.00  BP   Replaced od_yield() with od_sleep().
+ *              Jan 30, 1996  6.00  BP   Add ODInQueueGetNextEvent() timeout.
+ *              Jan 09, 1996  6.00  BP   ODComOutbound() returns actual size.
+ *              Jan 09, 1996  6.00  BP   Reduce kernel calls from od_disp...().
+ *              Feb 19, 1996  6.00  BP   Changed version number to 6.00.
+ *              Mar 03, 1996  6.10  BP   Begin version 6.10.
+ *              Mar 19, 1996  6.10  BP   MSVC15 source-level compatibility.
+ *              Mar 21, 1996  6.10  BP   Added od_control_get().
+ *              Sep 01, 1996  6.10  BP   Update output area on od_set_per...().
+ *              Oct 19, 2001  6.20  RS   od_get_key now ignores linefeeds.
+ *              Mar 14, 2002  6.22  RS   Fixed od_get_key(bWait=FALSE)
+ *              Aug 10, 2003  6.23  SH   *nix support
+ */
+
+#define BUILDING_OPENDOORS
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
+#include <string.h>
+#include <ctype.h>
+#include <time.h>
+#include <errno.h>
+
+#include "OpenDoor.h"
+#include "ODStr.h"
+#include "ODGen.h"
+#include "ODPlat.h"
+#include "ODCom.h"
+#include "ODKrnl.h"
+#include "ODScrn.h"
+#include "ODVScrn.h"
+#include "ODCore.h"
+#include "ODInEx.h"
+#include "ODInQue.h"
+#ifdef OD_UNIX_LOCAL_DISPLAY
+#include "ODUnixDisplay.h"
+#endif
+#ifdef ODPLAT_WIN32
+#include "ODFrame.h"
+#endif /* ODPLAT_WIN32 */
+
+
+/* GLOBAL VARIABLES SHARED THROUGHOUT OPENDOORS. */
+
+/* Global declaration of the OpenDoors control structure. */
+OD_API_VAR_DEFN tODControl 
+#ifndef _WIN32	/* warning C4229: anachronism used : modifiers on data are ignored */
+OD_GLOBAL_CONV 
+#endif
+od_control;
+
+/* OpenDoors global initialized flag. */
+BOOL bODInitialized = FALSE;
+
+/* OpenDoors session lifecycle and the first saved exit request. */
+tODLifecycleState eODLifecycleState = kODLifecycleNeverStarted;
+INT nODPendingExitErrorLevel;
+BOOL bODPendingExitTermCall;
+BOOL bODPendingExitNoExit;
+BOOL bODExitPrologueComplete;
+BOOL bODExitRequestedDuringInitialization;
+
+/* Global serial port object handle. */
+tPortHandle hSerialPort;
+
+/* Global input queue object handle. */
+tODInQueueHandle hODInputQueue;
+
+/* Reentrancy control. */
+BOOL bIsCallbackActive = FALSE;
+BOOL bShellChatActive = FALSE;
+
+/* Global working space. */
+char szODWorkString[OD_GLOBAL_WORK_STRING_SIZE];
+
+/* Global instance of the text information structure for general use. */
+tODScrnTextInfo ODTextInfo;
+DWORD dwODLocalGeneration;
+DWORD dwODRemoteGeneration;
+
+/* Logfile function hooks. */
+BOOL (ODCALL *pfLogWrite)(INT) = NULL;
+BOOL (ODCALL *pfLogClose)(INT) = NULL;
+
+/* od_color_config() support for od_printf(). */
+char chColorCheck = 0;
+char *pchColorEndPos;
+
+/* Status line information. */
+BYTE btCurrentStatusLine = STATUS_NONE;
+OD_PERSONALITY_CALLBACK *pfCurrentPersonality = NULL;
+char szDesiredPersonality[33] = "";
+SET_PERSONALITY_FUNC *pfSetPersonality = NULL;
+
+/* Commonly used character sequences. */
+char abtBlackBlock[2] = {' ', 0x07};
+char abtGreyBlock[2] = {' ', 0x70};
+char szBackspaceWithDelete[4] = {8, ' ', 8, 0};
+
+/* Current output area on screen. */
+BYTE btOutputTop = 1;
+BYTE btOutputBottom = 23;
+
+
+/* PRIVATE VARIABLES. */
+
+/* Display color varaibles. */
+char bAnyColorChangeYet;
+
+/* Static character sequences. */
+static char szClearScreen[2] = {12, 0};
+
+/* Lookup table to map colors from PC values to ANSI color values. */
+static BYTE abtPCToANSIColorTable[8] = {30, 34, 32, 36, 31, 35, 33, 37};
+
+
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+/* Socket display output belongs to the current serialized API call. */
+static BYTE *pDrawing;
+static INT nDrawingSize;
+static size_t nDrawingCapacity;
+
+static tODResult ODCoreAppendDrawing(const void *data, INT size)
+{
+   size_t needed;
+   if(nDrawingSize < 0) return kODRCGeneralFailure;
+   if(size < 0 || size > INT_MAX - nDrawingSize)
+   {
+      nDrawingSize = -1;
+      od_control.od_error = ERR_LIMIT;
+      return kODRCGeneralFailure;
+   }
+   if(!size) return kODRCSuccess;
+   needed = (size_t)nDrawingSize + size;
+   if(needed > nDrawingCapacity)
+   {
+      size_t capacity = nDrawingCapacity ? nDrawingCapacity : 1024;
+      BYTE *grown;
+      while(capacity < needed) capacity *= 2;
+      grown = realloc(pDrawing, capacity);
+      if(!grown)
+      {
+         nDrawingSize = -1;
+         od_control.od_error = ERR_MEMORY;
+         return kODRCNoMemory;
+      }
+      pDrawing = grown;
+      nDrawingCapacity = capacity;
+   }
+   memcpy(pDrawing + nDrawingSize, data, size);
+   nDrawingSize += size;
+   return kODRCSuccess;
+}
+
+void ODCoreFlushOutput(tODMilliSec maxWait)
+{
+   if(nDrawingSize > 0)
+   {
+#ifdef OD_THREAD_SUPPORT
+      unsigned saved = ODSyncAPIRelease();
+#endif
+      ODComSendBuffer(hSerialPort, pDrawing, nDrawingSize, maxWait);
+#ifdef OD_THREAD_SUPPORT
+      ODSyncAPIReacquire(saved);
+#endif
+   }
+   if(pDrawing) free(pDrawing);
+   pDrawing = NULL;
+   nDrawingCapacity = nDrawingSize = 0;
+}
+#endif
+
+/* LOCAL HELPER FUNCTIONS. */
+static void ODAddANSIParameter(char *szControlSequence, int nParameterValue);
+
+
+/* ----------------------------------------------------------------------------
+ * ODCoreSendRemoteByte() / ODCoreSendRemoteBuffer()
+ *
+ * Perform potentially blocking communications output without preventing
+ * the Windows screen presenter from reading stable session state. These
+ * helpers are called only from the serialized application API flow. Pending
+ * application work remains deferred until an established checkpoint.
+ */
+tODResult ODCoreSendRemoteByte(BYTE btToSend)
+{
+   tODResult Result;
+#ifdef OD_THREAD_SUPPORT
+   unsigned nSavedAPILevel;
+#endif
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   if(od_control.od_com_method == COM_SOCKET)
+      return ODCoreSendRemoteBuffer(&btToSend, 1);
+#endif
+   ++dwODRemoteGeneration;
+#ifdef OD_THREAD_SUPPORT
+   nSavedAPILevel = ODSyncAPIRelease();
+#endif
+
+   Result = ODComSendByte(hSerialPort, btToSend);
+
+#ifdef OD_THREAD_SUPPORT
+   ODSyncAPIReacquire(nSavedAPILevel);
+#endif
+   return(Result);
+}
+
+tODResult ODCoreSendRemoteBuffer(const void *pBuffer, INT nSize)
+{
+   tODResult Result;
+#ifdef OD_THREAD_SUPPORT
+   unsigned nSavedAPILevel;
+#endif
+   if(nSize > 0) ++dwODRemoteGeneration;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   if(nODOutputLevel && od_control.od_com_method == COM_SOCKET)
+      return ODCoreAppendDrawing(pBuffer, nSize);
+#endif
+#ifdef OD_THREAD_SUPPORT
+   nSavedAPILevel = ODSyncAPIRelease();
+#endif
+
+   Result = ODComSendBuffer(hSerialPort, (BYTE *)pBuffer, nSize, OD_NO_TIMEOUT);
+
+#ifdef OD_THREAD_SUPPORT
+   ODSyncAPIReacquire(nSavedAPILevel);
+#endif
+   return(Result);
+}
+
+
+/* ----------------------------------------------------------------------------
+ * ODWaitDrain()
+ *
+ * Waits for up to the specified number of milliseconds for the output serial
+ * buffer to drain.
+ *
+ * Parameters: MaxWait - Specifies the maximum number of milliseconds to wait
+ *                       before timing out.
+ *
+ *     Return: void
+ */
+void ODWaitDrain(tODMilliSec MaxWait)
+{
+   int nOutboundSize;
+   tODTimer Timer;
+   BOOL bTimed = MaxWait != OD_NO_TIMEOUT;
+
+   /* If we are operating in local mode, then don't do anything. */
+   if(od_control.baud == 0) return;
+
+   /* Otherwise, start a timer that is set to elapse after the maximum */
+   /* wait period.                                                     */
+   if(bTimed) ODTimerStart(&Timer, MaxWait);
+   ODCoreFlushOutput(MaxWait);
+
+   /* Loop until either the outbound buffer is empty, or the */
+   /* timer has elapsed.                                     */
+   for(;;)
+   {
+      /* Check whether any data is in the outbound serial queue. */
+      ODComOutbound(hSerialPort, &nOutboundSize);
+
+      /* If the queue is empty or the timer has elapsed, then stop */
+      /* waiting.                                                  */
+      if(nOutboundSize == 0 || (bTimed && ODTimerElapsed(&Timer))) break;
+
+      /* Otherwise, give other tasks a chance to run. */
+      od_sleep(0);
+      if(!bODInitialized) return;
+
+      /* Give od_kernel() activities a chance to run. */
+      if(eODLifecycleState == kODLifecycleActive)
+         CALL_KERNEL_IF_NEEDED();
+   } 
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_clr_scr()
+ *
+ * Clears the contents of the local and remote screens, if screen clearing is
+ * enabled.
+ *
+ * Parameters: none
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_clr_scr(void)
+{
+   INT16 nOriginalAttrib;
+
+   /* Log function entry if running in trace mode */
+   TRACE(TRACE_API, "od_clr_scr()");
+
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* Don't clear screen if disabled. */
+   if(!od_control.od_always_clear && !(od_control.user_attribute & 2)
+      && (od_control.od_extended_info || od_control.od_info_type == CUSTOM))
+   {
+      OD_API_EXIT();
+      return;
+   }
+
+   if(od_control.user_rip)
+   {
+      od_disp("!|*", 3, FALSE);
+      if(!od_control.od_default_rip_win)
+      {
+         od_disp("!|w0000270M12", 13, FALSE);
+      }
+   }
+   
+   if(od_control.user_ansi)
+   {
+      od_disp("\x1b[2J\x1b[1;1H", 10, FALSE);
+   }
+   else {
+	   /* Send ascii 12 to modem, no local echo. */
+	   od_disp(szClearScreen, 1, FALSE);
+   }
+
+   /* Clear the authoritative screen and update its local presentation. */
+   if(ODSessionScreenAvailable())
+   {
+      ODSessionScreenClear();
+      ODSessionScreenPresent();
+   }
+   else
+   {
+      ODScrnClear();
+   }
+
+   /* A plain form feed has no color to restore on the wire. Keep the
+    * emulated attribute for subsequent local output in that case. */
+   if((od_control.user_ansi || od_control.user_avatar) && !bDoorDropMono)
+   {
+      nOriginalAttrib = od_control.od_cur_attrib;
+      od_control.od_cur_attrib = -1;
+      od_set_attrib(nOriginalAttrib);
+   }
+
+   OD_API_EXIT();
+}
+
+
+
+/* ----------------------------------------------------------------------------
+ * od_input_str()
+ *
+ * Allows the user to input a string up to the specified length, using
+ * characters in the specified range. This string input function is designed
+ * to be compatible with all terminal types.
+ *
+ * Parameters: pszInput   - Pointer to string to store input in.
+ *
+ *             nMaxLength - Maximum number of characters to permit the user
+ *                          to input.
+ *
+ *             chMin      - The minimum byte value to permit.
+ *
+ *             chMax      - The maximum byte value to permit.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_input_str(char *pszInput, 
+   INT nMaxLength,
+   unsigned char chMin,
+   unsigned char chMax)
+{
+   unsigned char chKeyPressed;
+   INT nPosition;
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_input_str()");
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* Start at the beginning of the string. */
+   nPosition = 0;
+
+   /* Check that input parameters are valid. */
+   if(pszInput == NULL || nMaxLength < 1 || chMin > chMax)
+   {
+      od_control.od_error = ERR_PARAMETER;
+      OD_API_EXIT();
+      return;
+   }
+
+   for(;;)
+   {
+      chKeyPressed = (unsigned char)od_get_key(TRUE);
+      if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
+      {
+         OD_API_EXIT();
+         return;
+      }
+#ifdef ODPLAT_NIX
+      if(!chKeyPressed && ODInputExhausted())
+      {
+         pszInput[nPosition] = '\0';
+         OD_API_EXIT();
+         return;
+      }
+#endif
+
+      /* If user pressed enter. */
+      if(chKeyPressed == '\r' || chKeyPressed == '\n')
+      {
+         /* Terminate the string. */
+         pszInput[nPosition] = '\0';
+
+         /* Display CR-LF sequence. */
+         od_disp_str("\r\n");
+
+         /* Exit the function. */
+         OD_API_EXIT();
+         return;
+      }
+
+      /* If the user pressed backspace. */
+      else if(chKeyPressed == 8)
+      {
+         /* If we are not currently at the beginning of the string. */
+         if(nPosition > 0)
+         {
+            /* Send backspace sequence. */
+            od_disp_str(szBackspaceWithDelete);
+
+            /* Move current position back by one position in the string. */
+            --nPosition;
+         }
+      }
+
+      /* If this is a valid character to place in the string and we have */
+      /* not reached the maximum size of the string yet.                 */
+      else if(chKeyPressed >= chMin && chKeyPressed <= chMax
+         && nPosition < nMaxLength)
+      {
+         /* Display key that was pressed. */
+         od_putch((char)chKeyPressed);
+
+         /* Add the entered character to the string and increment our */
+         /* current position in the string.                           */
+         pszInput[nPosition++] = (char)chKeyPressed;
+      }
+   }
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_clear_keybuffer()
+ *
+ * Clears any keystrokes from the inbound buffers. Both input from local and
+ * remote systems is discarded, by clearing both OpenDoors' common input
+ * event queue, and the serial port inbound buffer. This function is called
+ * to cause any input by the user prior to the time the function was called
+ * to be ignored.
+ *
+ * Parameters: none
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_clear_keybuffer(void)
+{
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_clear_keybuffer()");
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* Call the OpenDoors kernel function. */
+   CALL_KERNEL_IF_NEEDED();
+
+   /* Empty any events in the common input event queue. */
+   ODInQueueEmpty(hODInputQueue);
+   ODGetInputReset();
+
+   /* If we are not operating in local mode ... */
+   if(od_control.baud != 0)
+   {
+      /* ... then remove any items in the serial port inbound buffer. */
+      ODComClearInbound(hSerialPort);
+   }
+
+   OD_API_EXIT();
+}
+
+/* ----------------------------------------------------------------------------
+ * od_key_pending()
+ *
+ * Returns TRUE if there's a key pending, FALSE otherwise.
+ *
+ * Parameters: none
+ *
+ *     Return: TRUE if character is waiting, FALSE if no character is waiting.
+ */
+ODAPIDEF BOOL ODCALL od_key_pending(void)
+{
+   if(!ODSyncPublicCallAllowed()) return(FALSE);
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(FALSE);
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_get_key()");
+
+   OD_API_ENTRY();
+
+   /* Call the OpenDoors kernel. */
+   CALL_KERNEL_IF_NEEDED();
+
+   if(!ODGetInputBuffered() && !ODInQueueWaiting(hODInputQueue))
+   {
+         OD_API_EXIT();
+         return(FALSE);
+   }
+
+   OD_API_EXIT();
+   return(TRUE);
+}
+
+/* ----------------------------------------------------------------------------
+ * od_get_key()
+ *
+ * Inputs a single character, optionally waiting for the next character if no
+ * character has been received yet. This function returns data received from
+ * either the local or remote system, in the order in which it was received.
+ *
+ * Parameters: bWait - FALSE if od_get_key() should return right away with
+ *                     a value of 0 if no characters have been received, or
+ *                     TRUE if od_get_key() should wait for the next received
+ *                     character.
+ *
+ *     Return: Character that was received, or 0 if no character is waiting.
+ */
+ODAPIDEF char ODCALL od_get_key(BOOL bWait)
+{
+   tODInputEvent InputEvent;
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(0);
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_get_key()");
+
+   OD_API_ENTRY();
+
+   do
+   {
+      /* Preserve literal control bytes and DOS scan codes while sharing
+       * character decoding and pending bytes with the event APIs. */
+      if(!ODReadInput(&InputEvent, bWait ? OD_NO_TIMEOUT : 0,
+            GETIN_RAW, NULL, TRUE))
+      {
+         OD_API_EXIT();
+         return 0;
+      }
+      od_control.od_last_input = InputEvent.bFromRemote ? 0 : 1;
+   } while(InputEvent.chKeyPress == '\n');
+
+   /* Return the character that was pressed by the user. */
+   OD_API_EXIT();
+   return(InputEvent.chKeyPress);
+}
+
+
+
+/* ----------------------------------------------------------------------------
+ * od_carrier()
+ *
+ * Allows programs to determine the current state of the carrier detect
+ * signal when OpenDoors' automatic carrier detection has been disabled.
+ *
+ * Parameters: none
+ *
+ *     Return: TRUE if the carrier detect signal is present, FALSE if it
+ *             isn't. When operating in local mode, this function always
+ *             returns FALSE.
+ */
+ODAPIDEF BOOL ODCALL od_carrier(void)
+{
+   BOOL bIsCarrier = FALSE;
+   tODResult Result;
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(FALSE);
+
+   OD_API_ENTRY();
+
+   /* Log function entry if running in trace mode */
+   TRACE(TRACE_API, "od_carrier()");
+
+   /* If we are operating in local mode, then return FALSE. */
+   if(od_control.baud == 0)
+   {
+      od_control.od_error = ERR_NOREMOTE;
+      OD_API_EXIT();
+      return(FALSE);
+   }
+
+   /* In remote mode, obtain the current state of the carrier detect signal. */
+   Result = ODComCarrier(hSerialPort, &bIsCarrier);
+   bIsCarrier = ODCoreCarrierResult(Result, bIsCarrier);
+
+   /* Return the current state of the carrier detect signal. */
+   OD_API_EXIT();
+   return(bIsCarrier);
+}
+
+
+/* ----------------------------------------------------------------------------
+ * ODCoreCarrierResult()                                *** PRIVATE FUNCTION ***
+ *
+ * Applies the public carrier-query result for a communications-method result.
+ *
+ * Parameters: Result     - Result returned by ODComCarrier().
+ *
+ *             bIsCarrier - Carrier state supplied by the communications
+ *                          method when Result is kODRCSuccess.
+ *
+ *     Return: bIsCarrier on success, or FALSE on failure.
+ */
+BOOL ODCoreCarrierResult(tODResult Result, BOOL bIsCarrier)
+{
+   if(Result == kODRCEndOfFile) return FALSE;
+   if(Result != kODRCSuccess)
+   {
+      od_control.od_error = ERR_GENERALFAILURE;
+      return(FALSE);
+   }
+
+   return(bIsCarrier);
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_repeat()
+ *
+ * This function displays the same character the specified number of times on
+ * the local and remote screens, using any available optimal control sequences
+ * under the current display mode.
+ *
+ * Parameters: chValue - Character to repeat.
+ *
+ *             btTimes - Number of times to repeat the character.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_repeat(char chValue, BYTE btTimes)
+{
+   char *pchCurStringPos;
+   BYTE btLeft;
+   char szBuffer[3];
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_repeat()");
+
+   /* Ensure that OpenDoors has been initialized. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* If the caller asked to repeat the character 0 times, then we can */
+   /* safely return right away without doing anything.                 */
+   if(btTimes == 0)
+   {
+      OD_API_EXIT();
+      return;
+   }
+
+   /* Generate string of repeat characters. */
+   pchCurStringPos = szODWorkString; 
+   for(btLeft = btTimes; btLeft--;)
+   {
+      *pchCurStringPos++ = chValue;
+   }
+   *pchCurStringPos = '\0';
+
+   /* Display repeated string on the authoritative screen. */
+   if(ODSessionScreenAvailable())
+   {
+      ODSessionScreenDisplayString(szODWorkString);
+      ODSessionScreenPresent();
+   }
+   else
+   {
+      ODScrnDisplayString(szODWorkString);
+   }
+
+   /* If we are operating in AVATAR mode. */
+   if(od_control.user_avatar)
+   {
+      /* Generate the AVATAR control sequence to repeat this character */
+      /* the specified number of times.                                */
+      szBuffer[0] = 25;
+      szBuffer[1] = chValue;
+      szBuffer[2] = btTimes;
+      od_disp(szBuffer, 3, FALSE);
+   }
+
+   /* If AVATAR mode is not available. */
+   else
+   {
+      /* Send the entire repeated string to the remote system. */
+      od_disp(szODWorkString, btTimes, FALSE);
+   }
+
+   OD_API_EXIT();
+}
+
+
+/* Query only the schedule. od_page checks again after collecting a reason. */
+ODAPIDEF BOOL ODCALL od_can_page(void)
+{
+   time_t now;
+   struct tm *clock_time;
+   INT minute;
+   INT start = od_control.od_pagestartmin;
+   INT end = od_control.od_pageendmin;
+
+   if(od_control.od_okaytopage == PAGE_ENABLE) return TRUE;
+   if(od_control.od_okaytopage == PAGE_DISABLE) return FALSE;
+   now = time(NULL);
+   clock_time = localtime(&now);
+   if(!clock_time) return FALSE;
+   minute = 60 * clock_time->tm_hour + clock_time->tm_min;
+   if(start < end) return minute >= start && minute < end;
+   if(start > end) return minute >= start || minute < end;
+   return TRUE;
+}
+
+/* ----------------------------------------------------------------------------
+ * od_page()
+ *
+ * This function is called when the user wished to page the system operator.
+ *
+ * Parameters: none
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_page(void)
+{
+   INT16 nCount;
+   tODTimer Timer;
+   INT16 nOriginalAttrib;
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_page()");
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* Save current display color attribute. */
+   nOriginalAttrib = od_control.od_cur_attrib;
+
+   /* Clear the screen. */
+   od_clr_scr();
+   od_set_attrib(od_control.od_chat_color1);
+
+   /* Ask reason for chat. */
+   od_disp_str(od_control.od_chat_reason);
+   od_set_attrib(od_control.od_chat_color2);
+   od_putch('[');
+
+   /* Use extended ASCII characters if operating in ANSI or AVATAR mode. */
+   if(od_control.user_ansi || od_control.user_avatar)
+   {
+      od_repeat('\xc4',77);
+   }
+   else
+   {
+      od_repeat('-',77);
+   }
+   od_disp_str("]\r\n ");
+   od_input_str(od_control.user_reasonforchat,77,32,255);
+
+   /* If the user did not abort sysop paging by entering a blank reason */
+   /* for chat.                                                         */
+   if(strlen(od_control.user_reasonforchat) != 0)
+   {
+      /* Indicate that the user wants to chat. */
+      od_control.user_wantchat = TRUE;
+      if(!od_can_page())
+      {
+         /* Indicate this to user. */
+         od_disp_str("\r\n");
+         od_disp_str(od_control.od_no_sysop);
+         od_disp_str(od_control.od_press_key);
+         od_get_answer("\x0d\x0a");
+
+         /* Return from this function. */
+         goto cleanup;
+      }
+
+      /* Update status line right away. */
+      bForceStatusUpdate = TRUE;
+      CALL_KERNEL_IF_NEEDED();
+
+      /* Write sysop page information to the logfile, if the log file */
+      /* system is hooked up.                                         */
+      if(pfLogWrite != NULL)
+      {
+         (*pfLogWrite)(8);
+      }
+
+      /* Tell the user that we are now paging the system operator. */
+      od_set_attrib(od_control.od_chat_color1);
+      od_disp_str(od_control.od_paging);
+
+#ifdef OD_PERSONALITY_SUPPORT
+      /* Display sysop page status line if it exists and the sysop status */
+      /* line is currently active.                                        */
+      if(od_control.od_page_statusline != -1 && btCurrentStatusLine != 8
+#ifdef ODPLAT_WIN32
+         && ODPlatGetWindowsSubsystem() == kODWindowsSubsystemConsole
+#endif
+         )
+      {
+         od_set_statusline(od_control.od_page_statusline);
+      }
+#endif /* OD_PERSONALITY_SUPPORT */
+
+      /* Increment the total number of times that the user has paged */
+      /* the sysop.                                                  */
+      ++od_control.user_numpages;
+
+      /* Sysop hasn't responded yet. */
+      bChatted=FALSE;
+
+      /* Loop for length of sysop page. */
+      for(nCount = 0; nCount < od_control.od_page_len; ++nCount)
+      {
+         /* Start a timer that is set to elapse in exactly one second. */
+         ODTimerStart(&Timer, 1000);
+
+         /* Display another period character. */
+         od_putch('.');
+
+         /* Abort page if system operator answered */
+         if(bChatted) goto cleanup;
+
+         /* Send beep to local and remote systems. */
+         od_putch('\a');
+         ODCoreFlushOutput(OD_NO_TIMEOUT);
+
+         /* Check whether system operator has answered after playing beep. */
+         if (bChatted) goto cleanup;
+
+         /* Wait for the timer to elapse, calling od_kernel() so that */
+         /* chat mode will start as soon as the sysop presses the     */
+         /* chat key.                                                 */
+         while(!ODTimerElapsed(&Timer))
+         {
+#ifdef OD_THREAD_SUPPORT
+            od_sleep(0);
+            if(!bODInitialized)
+            {
+               OD_API_EXIT();
+               return;
+            }
+#else
+            CALL_KERNEL_IF_NEEDED();
+#endif
+         }
+      }
+
+      /* If sysop page time has elapsed without a response from the */
+      /* sysop, then notify the user.                               */
+      od_disp_str(od_control.od_no_response);
+      od_disp_str(od_control.od_press_key);
+      od_get_answer("\x0d\x0a");
+      od_disp_str("\r\n\r\n");
+   }
+
+cleanup:
+   /* Restore original display color attribute. */
+   od_set_attrib(nOriginalAttrib);
+
+   OD_API_EXIT();
+}
+
+
+ODAPIDEF BOOL ODCALL od_terminal_fits(WORD columns, WORD rows)
+{
+   if(!ODSyncPublicCallAllowed()) return FALSE;
+   return columns && rows && columns <= od_control.user_screenwidth
+      && rows <= od_control.user_screen_length;
+}
+
+ODAPIDEF BOOL ODCALL od_supports_cursor(void)
+{
+   if(!ODSyncPublicCallAllowed()) return FALSE;
+   return od_control.user_ansi || od_control.user_avatar;
+}
+
+ODAPIDEF BOOL ODCALL od_supports_color(void)
+{
+   if(!ODSyncPublicCallAllowed()) return FALSE;
+   return !bDoorDropMono && (od_control.user_ansi || od_control.user_avatar);
+}
+
+/* Leave a full page pending until another byte arrives. This allows an
+ * application to finish a file on a page boundary without a final prompt. */
+ODAPIDEF INT ODCALL od_page_chunk(tODPager *page, const char *data, INT size)
+{
+   INT i = 0, start;
+   if(!page || size < 0 || (size && !data))
+   {
+      od_control.od_error = ERR_PARAMETER;
+      return -1;
+   }
+   while(i < size)
+   {
+      if(eODLifecycleState != kODLifecycleActive) return -1;
+      if(page->rows && page->lines >= page->rows) break;
+      if(page->after_cr && data[i] != '\n')
+      {
+         page->after_cr = FALSE;
+         od_disp("\r", 1, TRUE);
+         if(eODLifecycleState != kODLifecycleActive) return -1;
+      }
+      start = i;
+      while(i < size && data[i] != '\n' && data[i] != '\f'
+         && data[i] != '\r') ++i;
+      if(i > start)
+      {
+         od_disp(data + start, i - start, TRUE);
+         if(eODLifecycleState != kODLifecycleActive) return -1;
+      }
+      if(i == size) break;
+      if(data[i] == '\r')
+      {
+         ++i;
+         page->after_cr = TRUE;
+         continue;
+      }
+      if(data[i++] == '\f')
+         page->lines = page->rows;
+      else
+      {
+         od_disp("\r\n", 2, TRUE);
+         if(page->rows) ++page->lines;
+      }
+      page->after_cr = FALSE;
+   }
+   return eODLifecycleState == kODLifecycleActive ? i : -1;
+}
+
+ODAPIDEF BOOL ODCALL od_finish_page(tODPager *page)
+{
+   if(!page)
+   {
+      od_control.od_error = ERR_PARAMETER;
+      return FALSE;
+   }
+   if(eODLifecycleState != kODLifecycleActive) return FALSE;
+   if(page->after_cr)
+   {
+      page->after_cr = FALSE;
+      od_disp("\r", 1, TRUE);
+   }
+   return eODLifecycleState == kODLifecycleActive;
+}
+
+/* Validate the entire batch before changing either display. Keep one
+ * restoration point, even when adjacent fragments use the same color. */
+ODAPIDEF BOOL ODCALL od_print_batch(const tODLiteralRun *runs, INT count)
+{
+   INT i, saved;
+   BOOL color;
+   if(!ODSyncPublicCallAllowed()) return FALSE;
+   if(eODLifecycleState != kODLifecycleActive) return FALSE;
+   if(count < 0 || (count && !runs)) goto invalid;
+   for(i = 0; i < count; ++i)
+      if(runs[i].size < 0 || (runs[i].size && !runs[i].data)) goto invalid;
+
+   OD_API_ENTRY();
+   color = od_supports_color();
+   saved = od_control.od_cur_attrib;
+   for(i = 0; i < count; ++i)
+   {
+      if(!runs[i].size) continue;
+      if(color && od_control.od_cur_attrib != runs[i].attribute)
+         od_set_attrib(runs[i].attribute);
+      od_disp(runs[i].data, runs[i].size, TRUE);
+      if(eODLifecycleState != kODLifecycleActive) break;
+   }
+   if(color && od_control.od_cur_attrib != saved)
+   {
+      if(saved < 0) saved = 7;
+      if(eODLifecycleState == kODLifecycleActive) od_set_attrib(saved);
+      else od_control.od_cur_attrib = saved;
+   }
+   OD_API_EXIT();
+   return eODLifecycleState == kODLifecycleActive;
+
+invalid:
+   od_control.od_error = ERR_PARAMETER;
+   return FALSE;
+}
+
+/* The counted display path interprets neither printf nor color markup. */
+ODAPIDEF void ODCALL od_write_literal(const char *data, INT size, INT attribute)
+{
+   INT saved;
+   BOOL color;
+   if(!ODSyncPublicCallAllowed()) return;
+   if(!data || size < 0 || attribute < 0 || attribute > 255)
+   {
+      od_control.od_error = ERR_PARAMETER;
+      return;
+   }
+   if(!size) return;
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+   OD_API_ENTRY();
+   color = od_supports_color();
+   saved = od_control.od_cur_attrib;
+   if(color) od_set_attrib(attribute);
+   od_disp(data, size, TRUE);
+   if(color) od_set_attrib(saved < 0 ? 7 : saved);
+   OD_API_EXIT();
+}
+
+/* ----------------------------------------------------------------------------
+ * od_disp()
+ *
+ * Function to send one or more character to the remote system, optionally
+ * also echoing the same characters to the local screen.
+ *
+ * Parameters: pachBuffer - Pointer to buffer of characters to send.
+ *
+ *             nSize      - Number of characters to send from the buffer.
+ *
+ *             bLocalEcho - TRUE to also echo the characters to the local
+ *                          screen, FALSE to just send the characters to the
+ *                          remote system.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_disp(const char *pachBuffer, INT nSize, BOOL bLocalEcho)
+{
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_disp()");
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* Call the OpenDoors kernel, if needed. */
+   if(ODTimerElapsed(&RunKernelTimer))
+   {
+      CALL_KERNEL_IF_NEEDED();
+   }
+
+   /* If we are operating in remote mode, then send the buffer to the */
+   /* remote system.                                                  */
+   if(od_control.baud != 0)
+   {
+      ODCoreSendRemoteBuffer(pachBuffer, nSize);
+   }
+
+   /* If we are also to display the character on the local screen, then */
+   /* display the buffer on the local screen.                           */
+   if(bLocalEcho)
+   {
+      if(ODSessionScreenAvailable())
+      {
+         ODSessionScreenDisplayBuffer(pachBuffer, nSize);
+         ODSessionScreenPresent();
+      }
+      else
+      {
+         ODScrnDisplayBuffer(pachBuffer, nSize);
+      }
+   }
+
+   OD_API_EXIT();
+}
+
+
+/* Send an already encoded byte stream. The port makes one bounded attempt
+ * at a time, so both the deadline and session policy survive short writes. */
+ODAPIDEF tODSendResult ODCALL od_send(const void *pBuffer, INT nSize,
+   INT *pnSent, tODMilliSec TimeToWait)
+{
+   tODTimer Timer;
+   tODMilliSec Left;
+   tODResult Result;
+   tODSendResult Status = OD_SEND_TIMEOUT;
+   INT nWritten;
+   unsigned nLevel;
+
+   TRACE(TRACE_API, "od_send()");
+   if(pnSent == NULL)
+   {
+      od_control.od_error = ERR_PARAMETER;
+      return(OD_SEND_ERROR);
+   }
+   *pnSent = 0;
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(OD_SEND_ERROR);
+   if(nSize < 0 || (nSize != 0 && pBuffer == NULL))
+   {
+      od_control.od_error = ERR_PARAMETER;
+      return(OD_SEND_ERROR);
+   }
+   if(od_control.baud == 0)
+   {
+      od_control.od_error = ERR_NOREMOTE;
+      return(OD_SEND_ERROR);
+   }
+   if(nSize == 0) return(OD_SEND_OK);
+   ++dwODRemoteGeneration;
+
+   if(TimeToWait != OD_NO_TIMEOUT && TimeToWait != 0)
+      ODTimerStart(&Timer, TimeToWait);
+   OD_API_ENTRY();
+   for(;;)
+   {
+      if(ODTimerElapsed(&RunKernelTimer) && !ODSyncAPICheckpoint())
+      {
+         od_control.od_error = ERR_GENERALFAILURE;
+         Status = OD_SEND_ERROR;
+         break;
+      }
+      if(TimeToWait != OD_NO_TIMEOUT && TimeToWait != 0
+         && ODTimerLeft(&Timer) == 0)
+         break;
+
+      nLevel = ODSyncAPIRelease();
+      Result = ODComSendSome(hSerialPort, (const BYTE *)pBuffer + *pnSent,
+         nSize - *pnSent, &nWritten);
+      ODSyncAPIReacquire(nLevel);
+      if(nWritten < 0 || nWritten > nSize - *pnSent)
+      {
+         od_control.od_error = ERR_GENERALFAILURE;
+         Status = OD_SEND_ERROR;
+         break;
+      }
+      *pnSent += nWritten;
+      if(Result != kODRCSuccess)
+      {
+         od_control.od_error = Result == kODRCUnsupported
+            ? ERR_UNSUPPORTED : ERR_GENERALFAILURE;
+         Status = OD_SEND_ERROR;
+         break;
+      }
+      if(*pnSent == nSize)
+      {
+         Status = OD_SEND_OK;
+         break;
+      }
+      if(TimeToWait == 0) break;
+      if(nWritten == 0)
+      {
+         Left = TimeToWait == OD_NO_TIMEOUT ? 10 : ODTimerLeft(&Timer);
+         if(Left == 0) break;
+         od_sleep(Left < 10 ? Left : 10);
+      }
+   }
+   OD_API_EXIT();
+   return(Status);
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_disp_str()
+ *
+ * Displays a string on both the local and remote systems.
+ *
+ * Parameters: pszToDisplay - Pointer to the string to be displayed.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_disp_str(const char *pszToDisplay)
+{
+   /* Log function entry if running in trace mode */
+   TRACE(TRACE_API, "od_disp_str()");
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* Call the OpenDoors kernel, if needed. */
+   if(ODTimerElapsed(&RunKernelTimer))
+   {
+      CALL_KERNEL_IF_NEEDED();
+   }
+
+   /* Send the string to the remote system, if we are running in remote mode. */
+   if(od_control.baud != 0)
+   {
+      ODCoreSendRemoteBuffer(pszToDisplay, (INT)strlen(pszToDisplay));
+   }
+
+   /* Update the authoritative screen and its local presentation. */
+   if(ODSessionScreenAvailable())
+   {
+      ODSessionScreenDisplayString(pszToDisplay);
+      ODSessionScreenPresent();
+   }
+   else
+   {
+      ODScrnDisplayString(pszToDisplay);
+   }
+
+   OD_API_EXIT();
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_set_statusline()
+ *
+ * Switches to one of the available status lines provided by the current
+ * personality, or turns off the status line altogether.
+ *
+ * Parameters: nSetting - Indicates which status line (if any) should be
+ *                        activated.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_set_statusline(INT nSetting)
+{
+#if defined(OD_TEXTMODE) || defined(ODPLAT_WIN32)
+   INT nDistance;
+   BYTE btCount
+#endif /* OD_TEXTMODE || ODPLAT_WIN32 */
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_set_statusline()");
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY()
+
+#if defined(OD_TEXTMODE) || defined(ODPLAT_WIN32)
+
+#ifdef ODPLAT_WIN32
+   if(ODPlatGetWindowsSubsystem() != kODWindowsSubsystemConsole
+      || bODExpandedConsole)
+   {
+      od_control.od_error = ERR_UNSUPPORTED;
+      OD_API_EXIT();
+      return;
+   }
+#endif
+
+   /* If status line is disabled, then don't do anything. */
+   if(!od_control.od_status_on)
+   {
+      OD_API_EXIT();
+      return;
+   }
+
+   /* Ensure that the parameter is within the valid range. */
+   if(nSetting < 0 || nSetting > 8)
+   {
+      nSetting = 0;
+   }
+
+   /* If the specified status line is already active, and status line */
+   /* update isn't being forced, then return without doing anything.  */
+   if(!od_control.od_update_status_now && nSetting == btCurrentStatusLine)
+   {
+      OD_API_EXIT();
+      return;
+   }
+
+   /* Save the current cursor settings. */
+   ODStoreTextInfo();
+
+   /* Reset screen boundary to allow access to the entire screen. */
+   ODScrnSetBoundary(1,1,80,25);
+
+   /* If status line is being turned off. */
+   if(btCurrentStatusLine == STATUS_NONE)
+   {
+      if((nDistance = (INT)ODTextInfo.cury - ( 1 + (INT)btOutputBottom
+         - (INT)btOutputTop)) > 0)
+      {
+         ODScrnCopyText(1, (BYTE)((INT)btOutputTop + nDistance), 80,
+            (BYTE)((INT)btOutputBottom + nDistance), (BYTE)btOutputTop, 1);
+         ODTextInfo.cury = 1 + btOutputBottom - btOutputTop;
+      }
+      else if(ODTextInfo.cury < btOutputTop)
+      {
+         ODTextInfo.cury = btOutputTop;
+         ODScrnCopyText(1, (BYTE)(btOutputTop + 24 - btOutputBottom), 80, 25,
+            btOutputTop, 1);
+      }
+   }
+
+   od_control.od_current_statusline = btCurrentStatusLine = nSetting;
+
+   if(nSetting == 8)
+   {
+      ODScrnSetAttribute(0x07);
+
+      for(btCount = 1; btCount <= 25; ++btCount)
+      {
+         if(btCount < btOutputTop || btCount > btOutputBottom)
+         {
+            if(btCount == 25)
+            {
+               ODScrnPutText(80, 25, 80, 25, abtBlackBlock);
+               ODScrnSetCursorPos(1, 25);
+               ODScrnDisplayString("                                                                               ");
+            }
+            else
+            {
+               ODScrnSetCursorPos(1, 24);
+               ODScrnDisplayString("                                                                                ");
+            }
+         }
+      }
+
+      ODScrnSetAttribute(ODTextInfo.attribute);
+      ODScrnSetCursorPos(ODTextInfo.curx, ODTextInfo.cury);
+   }
+
+   else
+   {
+      ODScrnEnableCaret(FALSE);
+      ODScrnEnableScrolling(FALSE);
+
+      OD_CALL_CLIENT((*pfCurrentPersonality)((BYTE)nSetting));
+
+      ODScrnEnableCaret(TRUE);
+      ODScrnEnableScrolling(TRUE);
+
+      ODScrnSetBoundary(1, btOutputTop, 80, btOutputBottom);
+      ODScrnSetAttribute(ODTextInfo.attribute);
+      ODScrnSetCursorPos(ODTextInfo.curx, ODTextInfo.cury);
+   }
+
+#else /* !OD_TEXTMODE && !ODPLAT_WIN32 */
+
+   od_control.od_error = ERR_UNSUPPORTED;
+
+#endif /* OD_TEXTMODE || ODPLAT_WIN32 */
+
+   OD_API_EXIT();
+}
+
+
+/* ----------------------------------------------------------------------------
+ * ODStoreTextInfo()
+ *
+ * Stores the current text settings into the OpenDoors global text information
+ * structure.
+ *
+ * Parameters: none
+ *
+ *     Return: void
+ */
+void ODStoreTextInfo(void)
+{
+   ODScrnGetTextInfo(&ODTextInfo);
+}
+
+
+/* ----------------------------------------------------------------------------
+ * ODRestoreTextInfo()
+ *
+ * Restores display settings previously stored by ODStoreTextInfo()
+ *
+ * Parameters: none
+ *
+ *     Return: void
+ */
+void ODRestoreTextInfo(void)
+{
+   ODScrnSetBoundary(ODTextInfo.winleft, ODTextInfo.wintop,
+      ODTextInfo.winright, ODTextInfo.winbottom);
+   ODScrnSetAttribute(ODTextInfo.attribute);
+   ODScrnSetCursorPos(ODTextInfo.curx, ODTextInfo.cury);
+}
+
+
+/* ----------------------------------------------------------------------------
+ * ODStringToName()
+ *
+ * Reformats a string so that it has the correct capitalization for a name,
+ * and removes any trailing line break character.
+ *
+ * Parameters: pszToConvert - Pointer to the string to reformat.
+ *
+ *     Return: void
+ */
+void ODStringToName(char *pszToConvert)
+{
+   if(*pszToConvert == '\0')
+   {
+      return;
+   }
+
+   /* Begin by changing the entire string to lower case. */
+   strlwr(pszToConvert);
+
+   /* Trim any newline character that may be at the end of the string. */
+   if(pszToConvert[strlen(pszToConvert) - 1] == '\n')
+   {
+      pszToConvert[strlen(pszToConvert) - 1] = '\0';
+   }
+   /* Trim any CR character that may be at the end of the string. */
+   if(*pszToConvert && pszToConvert[strlen(pszToConvert) - 1] == '\r')
+   {
+      pszToConvert[strlen(pszToConvert) - 1] = '\0';
+   }
+
+   /* Change the first character to lower case. */
+   *pszToConvert = (char)toupper((unsigned char)*pszToConvert);
+
+   /* Loop through the rest of the string, capitalizing any other words */
+   /* in the string.                                                    */
+   while(*pszToConvert)
+   {
+      switch(*pszToConvert++)
+      {
+         case ' ':
+         case '\t':
+         case ',':
+         case '.':
+         case '-':
+            *pszToConvert = (char)toupper((unsigned char)*pszToConvert);
+            break;
+      }
+   }
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_set_color()
+ *
+ * Sets the current display color for both local and remote output.
+ *
+ * Parameters: nForeground - New foreground (text) color.
+ *
+ *             nBackground - New background color.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_set_color(INT nForeground, INT nBackground)
+{
+   if(!ODSyncPublicCallAllowed()) return;
+   /* Use od_set_attrib() to perform the actual color setting.          */
+   /* Here, we rely on od_set_attrib() to look after initialization,    */
+   /* API_ENTRY() and API_EXIT() calls, etc. This allows od_set_color() */
+   /* (which was previously just a macro) to be implemented with as     */
+   /* little overhead as possible.                                      */
+   od_set_attrib(nForeground | (nBackground << 4));
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_set_attrib()
+ *
+ * Sets the current display color for both local and remote output.
+ *
+ * Parameters: nColor - New Display color to set, or -1 for no change.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_set_attrib(INT nColor)
+{
+   char szControlSequence[40];
+
+   /* Log function entry if running in trace mode */
+   TRACE(TRACE_API, "od_set_attrib()");
+
+   /* Ensure that OpenDoors has been initialized. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* If color value is -1, then make no change. */
+   if(nColor == -1 || bDoorDropMono)
+   {
+      OD_API_EXIT();
+      return;
+   }
+
+   /* If we are operating in AVATAR mode. */
+   if(od_control.user_avatar)
+   {
+      if(od_control.od_cur_attrib != nColor || od_control.od_full_color)
+      {
+         /* Change local text color. */
+         od_control.od_cur_attrib = nColor;
+         if(ODSessionScreenAvailable())
+         {
+            ODSessionScreenSetAttribute((BYTE)nColor);
+            ODSessionScreenPresent();
+         }
+         else
+         {
+            ODScrnSetAttribute((BYTE)nColor);
+         }
+
+         /* Generate AVATAR control sequence. */
+         szControlSequence[0] = 22;
+         szControlSequence[1] = 1;
+         szControlSequence[2] = nColor;
+
+         /* Send AVATAR control sequence. */
+         od_disp(szControlSequence, 3, FALSE);
+      }
+   }
+
+   /* If we are operating in ANSI mode. */
+   else if(od_control.user_ansi)
+   {
+      bAnyColorChangeYet = FALSE;
+
+      if(od_control.od_cur_attrib == -1 || od_control.od_full_color)
+      {
+ansi_reset:
+         /* Reset ANSI terminal status. */
+         ODAddANSIParameter(szControlSequence, 0);
+
+         /* If blink attribute is set. */
+         if(nColor & 0x80)
+         {
+            /* Add it to the ANSI color sequence. */
+            ODAddANSIParameter(szControlSequence, 5);
+         }
+
+         /* If high intensity attribute is set. */
+         if(nColor & 0x08)
+         {
+            /* Add it to the ANSI color sequence. */
+            ODAddANSIParameter(szControlSequence, 1);
+         }
+      }
+
+      /* If current color is known. */
+      else                             
+      {
+         /* If have to reset flashing or bright. */
+         if(((od_control.od_cur_attrib&0x80) &&
+            !(nColor & 0x80)) || ((od_control.od_cur_attrib & 0x08)
+            && !(nColor & 0x08)))
+         {
+            /* Must reset entire colour settings. */
+            od_control.od_cur_attrib = -1;
+            goto ansi_reset;
+         }
+                                       
+         /* If flashing has to be turned on. */
+         if((nColor & 0x80) != (od_control.od_cur_attrib & 0x80))
+         {
+            /* Add it to the ANSI color sequence. */
+            ODAddANSIParameter(szControlSequence, 5);
+         }
+
+         /* If bright has to be turned on. */
+         if((nColor & 0x08) != (od_control.od_cur_attrib & 0x08))
+         {
+            /* Add it to the ANSI color sequence. */
+            ODAddANSIParameter(szControlSequence, 1);
+         }
+      }
+
+
+      /* If foreground color has changed. */
+      if((nColor & 0x07) != (od_control.od_cur_attrib & 0x07)
+         || od_control.od_cur_attrib == -1 || od_control.od_full_color)
+      {
+         /* Add translated color to sequence. */
+         ODAddANSIParameter(szControlSequence,
+            abtPCToANSIColorTable[nColor&0x07]);
+      }
+
+      /* If background color has changed. */
+      if((nColor & 0x70) != (od_control.od_cur_attrib & 0x70)
+         || od_control.od_cur_attrib == -1 || od_control.od_full_color)
+      {
+         /* Add translated color to sequence. */
+         ODAddANSIParameter(szControlSequence,
+            abtPCToANSIColorTable[(nColor & 0x70) >> 4] + 10);
+      }
+
+      /* If any change in color. */
+      if(bAnyColorChangeYet)
+      {
+         /* Append change-attribute command. */
+         strcat(szControlSequence, "m");
+
+         /* Send ANSI sequence to the modem. */
+         od_disp(szControlSequence, strlen(szControlSequence), FALSE);
+      }
+
+      /* Change local text color. */
+      od_control.od_cur_attrib = nColor;
+      if(ODSessionScreenAvailable())
+      {
+         ODSessionScreenSetAttribute((BYTE)nColor);
+         ODSessionScreenPresent();
+      }
+      else
+      {
+         ODScrnSetAttribute((BYTE)nColor);
+      }
+   }
+   else
+   {
+      od_control.od_error = ERR_NOGRAPHICS;
+   }
+
+   OD_API_EXIT();
+}
+
+
+/* ----------------------------------------------------------------------------
+ * ODAddANSIParameter()                                *** PRIVATE FUNCTION ***
+ *
+ * Adds a parameter to an ANSI color sequence.
+ *
+ * Parameters: szControlSequence - The contents of the control sequence string
+ *                                 generated so far.
+ *
+ *             nParameterValue   - Value of the parameter to add.
+ *
+ *     Return: void
+ */
+static void ODAddANSIParameter(char *szControlSequence, int nParameterValue)
+{
+   char szTemp[5];
+
+   if(bAnyColorChangeYet)
+   {
+      sprintf(szTemp, ";%d", nParameterValue);
+      strcat(szControlSequence, szTemp);
+   }
+   else
+   {
+      bAnyColorChangeYet = TRUE;
+      sprintf(szControlSequence, "x[%d", nParameterValue);
+      szControlSequence[0] = 27;
+   }
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_putch()
+ *
+ * Displays a character on the local and remote screens.
+ *
+ * Parameters: chToDisplay - The character to display.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_putch(char chToDisplay)
+{
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_putch()");
+
+   /* Initialize OpenDoors if it hasn't been done already. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   if(bDoorDropMute && chToDisplay == '\a')
+   {
+      OD_API_EXIT();
+      return;
+   }
+
+   /* Display the character on the authoritative screen. */
+   if(ODSessionScreenAvailable())
+   {
+      ODSessionScreenDisplayChar((unsigned char)chToDisplay);
+      ODSessionScreenPresent();
+   }
+   else
+   {
+      ODScrnDisplayChar((unsigned char)chToDisplay);
+   }
+
+   /* If not operating in local mode, then send the character to the */
+   /* serial port.                                                   */
+   if(od_control.baud)
+   {
+      ODCoreSendRemoteByte((BYTE)chToDisplay);
+   }
+
+   /* If it is time to call the kernel, then do so. */
+   if(ODTimerElapsed(&RunKernelTimer))
+   {
+      CALL_KERNEL_IF_NEEDED();
+   }
+
+   OD_API_EXIT();
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_set_dtr()
+ *
+ * Changes the state of the DTR line to the modem, if not running in local
+ * mode.
+ *
+ * Parameters: bHigh - TRUE to raise DTR, FALSE to lower it.
+ *
+ *     Return: void
+ */
+ODAPIDEF void ODCALL od_set_dtr(BOOL bHigh)
+{
+   tODResult Result;
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_set_dtr()");
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_VOID_IF_SESSION_ENDED();
+
+   OD_API_ENTRY();
+
+   /* If we are running in local mode, then return with an error. */
+   if(!od_control.baud)
+   {
+      od_control.od_error = ERR_NOREMOTE;
+      OD_API_EXIT();
+      return;
+   }
+
+   /* Otherwise, change the state of the DTR line. */
+   Result = ODComSetDTR(hSerialPort, bHigh);
+   ODCoreSetDTRResult(Result);
+
+   OD_API_EXIT();
+}
+
+
+/* ----------------------------------------------------------------------------
+ * ODCoreSetDTRResult()                                 *** PRIVATE FUNCTION ***
+ *
+ * Applies the public error state for a communications-method DTR result.
+ *
+ * Parameters: Result - Result returned by ODComSetDTR().
+ *
+ *     Return: void
+ */
+void ODCoreSetDTRResult(tODResult Result)
+{
+   if(Result != kODRCSuccess)
+      od_control.od_error = ERR_GENERALFAILURE;
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_get_answer()
+ *
+ * Waits for the user to press one of the keys listed in pszOptions. Case is
+ * not sensitive, although the pressed key is returned in the same case as it
+ * is specified in pszOptions.
+ *
+ * Parameters: pszOptions - String listing characters to accept.
+ *
+ *     Return: Matching option, or zero for invalid options or session end.
+ */
+ODAPIDEF char ODCALL od_get_answer(const char *pszOptions)
+{
+   const char *pchPossibleOption;
+   INT nPressed;
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_get_answer()");
+
+   /* Initialize OpenDoors if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(0);
+
+   OD_API_ENTRY();
+
+   /* od_get_key() discards line feeds, so they cannot be answers. */
+   if(pszOptions != NULL)
+   {
+      while(*pszOptions == '\n') ++pszOptions;
+   }
+   if(pszOptions == NULL || *pszOptions == '\0')
+   {
+      od_control.od_error = ERR_PARAMETER;
+      OD_API_EXIT();
+      return('\0');
+   }
+
+   for(;;)
+   {
+      /* Wait for the next key press by the user. */
+      nPressed = (unsigned char)od_get_key(TRUE);
+      if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending
+#ifdef ODPLAT_NIX
+         || (!nPressed && ODInputExhausted())
+#endif
+        )
+      {
+         OD_API_EXIT();
+         return('\0');
+      }
+      nPressed = tolower((unsigned char)nPressed);
+
+      /* Loop through list of possible options. */
+      pchPossibleOption = pszOptions;
+      while(*pchPossibleOption)
+      {
+         /* If the key pressed matches this possible option. */
+         if(tolower((unsigned char)*pchPossibleOption) == nPressed)
+         {
+            /* Then return the character in the case originally specified */
+            /* by the caller.                                             */
+            OD_API_EXIT();
+            return(*pchPossibleOption);
+         }
+
+         /* Move on to the next possible option. */
+         ++pchPossibleOption;
+      }
+
+      /* If the key pressed did not match a possible option, then we */
+      /* just loop again, getting the next key.                      */
+   }
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_color_config()
+ *
+ * Determines the color attribute that is described by the provided string.
+ * This string is in the same format that is used for specifying colors in the
+ * OpenDoors configuration file.
+ *
+ * Parameters: pszColorDesc - Color description string.
+ *
+ *     Return: The PC-style color attribute corresponding to the color
+ *             description string.
+ */
+ODAPIDEF BYTE ODCALL od_color_config(char *pszColorDesc)
+{
+   BYTE btColor = 0x07;
+   char szToken[40];
+   char *pszStart=(char *)pszColorDesc;
+   char *pszEnd;
+   BYTE btLength;
+   BYTE btIdentifier;
+   BOOL bForeground = TRUE;
+
+   /* Log function entry if running in trace mode. */
+   TRACE(TRACE_API, "od_color_config()");
+
+   /* Initialize OpenDoros if it hasn't already been done. */
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(0);
+
+   OD_API_ENTRY();
+
+   while(*pszStart && *pszStart!=chColorCheck)
+   {
+      if(*pszStart == ' ' || *pszStart== '\t')
+      {
+         ++pszStart;
+      }
+      else
+      {
+         btLength = 0;
+         pszEnd = (char *)pszStart;
+         while(*pszEnd && *pszEnd != chColorCheck && *pszEnd != ' '
+            && *pszEnd != '\t')
+         {
+            ++btLength;
+            ++pszEnd;
+         }
+
+         if(btLength > 39) btLength = 39;
+         strncpy(szToken, pszStart, btLength);
+         szToken[btLength] = '\0';
+         strupr(szToken);
+
+         for(btIdentifier = 0; btIdentifier < 12; ++btIdentifier)
+            if(strcmp(od_config_colours[btIdentifier], szToken) == 0)
+            {
+               if(btIdentifier <= 9)
+               {
+                  if(btIdentifier >= 8) btIdentifier -= 2;
+
+                  if(bForeground)
+                  {
+                     bForeground=FALSE;
+                     btColor &=~ 0x07;
+                     btColor |= btIdentifier;
+                  }
+                  else
+                  {
+                     btColor &=~ 0x70;
+                     btColor |= (btIdentifier << 4);
+                  }
+               }
+
+               else if(btIdentifier == 10)
+               {
+                  btColor |= 0x08;
+               }
+
+               else
+               {
+                  btColor |= 0x80;
+               }
+
+               break;
+            }
+
+         pszStart = (char *)pszEnd;
+      }
+   }
+
+   pchColorEndPos = (char *)pszStart;
+
+   OD_API_EXIT();
+
+   return(btColor);
+}
+
+
+/* ----------------------------------------------------------------------------
+ * ODPagePrompt()
+ *
+ * Called to display the page prompt at the end of a screen of text. This page
+ * prompt allows the user to stop further display, to display the next page,
+ * or to display in continuous (non-stop) mode with page pausing disabled.
+ *
+ * Parameters: pbPausing   - Pointer to current page pausing enabled flag.
+ *
+ *     Return: FALSE if display should be continued, or TRUE to abort display.
+ */
+BOOL ODPagePrompt(BOOL *pbPausing)
+{
+   INT nPromptLength = strlen(od_control.od_continue);
+   tODScrnTextInfo TextInfo;
+   BOOL bToReturn = FALSE;
+   INT nKeyPressed;
+   BYTE btCount;
+
+   /* Return right away if page pausing is disabled. */
+   if(!*pbPausing) return(FALSE);
+
+   /* Get current text color. */
+   ODScrnGetTextInfo(&TextInfo);
+
+   /* Set to prompt color. */
+   od_set_attrib(od_control.od_continue_col);
+
+   /* Display page prompt string. */
+   od_disp_str(od_control.od_continue);
+
+   /* Restore original text color. */
+   od_set_attrib(TextInfo.attribute);
+
+   /* Loop until the user makes a valid choice. */
+   for(;;)
+   {
+      /* Obtain the next key from the user. */
+      nKeyPressed = (unsigned char)od_get_key(TRUE);
+      if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
+         return(TRUE);
+#ifdef ODPLAT_NIX
+      if(!nKeyPressed && ODInputExhausted()) return(TRUE);
+#endif
+
+      /* If user chooses to continue. */
+      if(nKeyPressed == tolower((unsigned char)od_control.od_continue_yes) ||
+         nKeyPressed == toupper((unsigned char)od_control.od_continue_yes) ||
+         nKeyPressed == 13 ||
+         nKeyPressed == ' ')
+      {
+         break;
+      }
+
+      /* If user requested nonstop display. */
+      else if(nKeyPressed ==
+              tolower((unsigned char)od_control.od_continue_nonstop) ||
+              nKeyPressed ==
+              toupper((unsigned char)od_control.od_continue_nonstop))
+      {
+         /* Disable page pausing. */
+         *pbPausing = FALSE;
+
+         break;
+      }
+
+      /* If user chooses to stop display. */
+      else if(nKeyPressed ==
+              tolower((unsigned char)od_control.od_continue_no) ||
+              nKeyPressed ==
+              toupper((unsigned char)od_control.od_continue_no) ||
+              nKeyPressed == 's' || nKeyPressed == 'S' || nKeyPressed == 3
+              || nKeyPressed == 11)
+      {
+         bToReturn = TRUE;
+         break;
+      }
+      else if(nKeyPressed == 0x18)
+      {
+         bToReturn = TRUE;
+         break;
+      }
+   }
+
+   /* Remove the pause prompt. */
+   for(btCount = 0; btCount < nPromptLength; ++btCount)
+   {
+      od_disp_str(szBackspaceWithDelete);
+   }
+
+   return(bToReturn);
+}
+
+
+/* ----------------------------------------------------------------------------
+ * od_control_get()
+ *
+ * Returns a pointer to the od_control structure containing information
+ * and settings associated with the current session.
+ *
+ * Parameters: None.
+ *
+ *     Return: A pointer to the od_control structure associated with this
+ *             session.
+ */
+ODAPIDEF tODControl * ODCALL od_control_get(void)
+{
+   /* Log function entry if running in trace mode */
+   TRACE(TRACE_API, "od_disp_str()");
+
+   if(!ODSyncPublicCallAllowed()) return(NULL);
+
+   return(&od_control);
+}
+
+ODAPIDEF BOOL ODCALL od_local_display_is_tty(void)
+{
+   if(!ODSyncPublicCallAllowed()) return(FALSE);
+
+#ifdef OD_UNIX_LOCAL_DISPLAY
+   return(ODUnixDisplayIsTTY());
+#else
+   return(FALSE);
+#endif
+}

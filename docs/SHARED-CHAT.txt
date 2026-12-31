@@ -1,0 +1,23 @@
+PUMPKO 3.0 - SHARED CHAT
+========================
+
+One lobby for every BBS and every A-Net game that has it. A caller in PUMPKO on
+your BBS can talk with one in A-Net Arcade on another.
+
+TURN IT ON:  PUMPKO --chat-config     (chat settings of 2.0 go on working)
+It uses the credentials you have for InterBBS scores. A BBS without any is
+enrolled on the spot. It is separate from the scores: you can have either.
+When it's off, no chat shows anywhere in the game.
+
+IN THE GAME:  Chat on the lobby's menu, or C.
+Enter sends a line of up to 160 letters. /who counts again, /quit or Esc goes
+back. The lobby's last line shows how many are playing, on how many BBSes, and
+how many are in chat. Somebody whose line dropped is gone after 45 seconds.
+
+Color codes and terminal codes are taken out of names and messages. If the
+server can't be reached the game goes on without it, and tries again.
+
+Server: https://chat.a-net.online, port 443, outgoing only. Nothing has to be
+opened on your side. Linux, the Pi and FreeBSD need curl.
+
+chat.json has your BBS's credentials: private.

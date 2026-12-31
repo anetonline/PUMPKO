@@ -1,0 +1,35 @@
+PUMPKO 3.0 - UPDATING
+=====================
+
+In the door's folder:
+  PUMPKO-UPDATE           looks on GitHub, asks, and installs
+  PUMPKO-UPDATE --check   only says whether there's a new version
+  PUMPKO-UPDATE --auto    doesn't ask: for a nightly event
+(Linux, Pi, FreeBSD and macOS: ./PUMPKO-UPDATE)
+
+It gets the newest release from github.com/anetonline/pumpko. New callers are
+told to come back in a moment, and if somebody is playing it leaves everything
+as it is and says so. What it replaces is put in an update-backup folder first,
+and put back if anything goes wrong. Settings, players, scores and credentials
+aren't touched. The BBS doesn't have to be restarted.
+
+UPDATING BY ITSELF, EVERY NIGHT
+  Linux, FreeBSD, macOS (crontab of the BBS's account):
+      15 5 * * *  /sbbs/xtrn/PUMPKO/PUMPKO-UPDATE --auto
+  Synchronet: a timed event with that command line, native, no online users.
+  Windows: a scheduled task that runs  PUMPKO-UPDATE.exe --auto
+
+IS IT SAFE?
+The list of what's in a release is signed by A-Net, and the updater has the key
+to check it. The list says how long each package is and what its SHA-256 is. A
+package that isn't exactly that is thrown away, wherever it came from. All of
+it comes over HTTPS.
+
+NEEDS: openssl, and curl (FreeBSD can do without curl). Windows needs nothing;
+Windows 7 needs its updates for TLS 1.2 and current root certificates.
+
+"ANOTHER UPDATE IS RUNNING" when none is: the computer stopped in the middle of
+one. Delete the file .pumpko-maintenance in the door's folder.
+
+FROM 2.0: its PUMPKO-UPDATE looks on the A-Net hub, not on GitHub. Install 3.0
+from its zip once; from then on it's GitHub.

@@ -1,0 +1,11 @@
+build*/
+releases/
+from-pc/
+old-src/
+/data/*
+!/data/.gitkeep
+scores.json*
+chat.json*
+pumpko.json
+__pycache__/
+hub/sync.json*

@@ -1,0 +1,55 @@
+PUMPKO 3.0
+==========
+You picked a pumpkin. He came home with you. Now you're in his patch.
+
+THE STORY
+A story for each month of the year, eight places long, and something waiting at
+the end of each. Find a stone face and answer its riddle: it gives you a key.
+Bring the key to the gate. Something is standing behind it.
+
+KEYS
+  Arrows or WASD   walk              (or click where you want to go)
+  Space            swing your blade; open a chest, the trunk, a hollow wall
+  C                throw candy, straight ahead
+  F                light a flare: blinds everything, even him
+  P                pause             Q or Esc   save the night, or end it
+  M                sound on or off
+Gamepad (SyncTERM 2.0): stick or pad walks, A swings, B throws candy, X lights
+a flare, Start pauses.
+
+THE LANTERN burns oil. When it's out you see almost nothing, and they still see
+you. Two yellow eyes in the dark? Something is awake.
+
+HIM. PUMPKO can't be killed. When you hear breathing, he's close. Hide before
+he sees you, wherever you fit. Don't stay there: you aren't the only thing that
+hides. A flare sends him away for a while.
+
+BOSSES tell you what they're about to do, in their own way. Each move has one
+answer:
+  a big swing coming down         DODGE, then hit it while it's open
+  an arm reaching for you         CARVE the arm
+  a curse, a chant, a stare       WARD it with the lantern
+  a mouth wide open               throw CANDY down it
+  it's catching its breath        hit it
+Dodging and carving take stamina. Breathe to get it back.
+
+YOUR CAR'S TRUNK sells oil, cider, flares, a sharper blade and a coat, for
+candy. Listen before you open it.
+
+WHO YOU ARE
+  Carver     swings at three tiles, cuts deepest in a boss fight
+  Warden     more sanity, one more flare, shrugs off curses
+  Alchemist  finds twice the candy, throws it twice as hard
+  Scout      faster on foot, more stamina
+  Medium     sees traps and hollow walls in the dark, starts with a clue
+
+THE DAILIES: new ones at 00:00 UTC, one try each a day, the same for everybody
+on every BBS.
+  Nightmare  one bad dream, with a boss at the end
+  Hunt       he's after you. How long do you last?
+  Curse      a word of five letters, and six candles to guess it by
+
+HOLIDAYS. Some nights of the year aren't like the others. You'll see.
+
+SAVING. Leave a night with Q and S, or just hang up: it's there when you call
+again, on the lobby as "Go on".

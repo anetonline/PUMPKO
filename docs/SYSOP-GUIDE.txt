@@ -1,0 +1,55 @@
+PUMPKO 3.0 - SYSOP GUIDE
+========================
+
+COMMANDS (run them in the door's folder)
+----------------------------------------
+PUMPKO --setup            the BBS's name, InterBBS scores, shared chat
+PUMPKO --scores-config    InterBBS scores only
+PUMPKO --chat-config      shared chat only
+PUMPKO --version          the version
+PUMPKO-UPDATE             looks for a new version (see ONLINE-UPDATES.txt)
+All other options go to OpenDoors: -D (drop file), -L (local), -N (node), -?.
+
+There are no settings that make the game easier or harder. Every BBS plays the
+same game, so the shared scores are fair.
+
+FILES
+-----
+pumpko.json               the BBS's name
+scores.json, chat.json, hub/sync.json   credentials: PRIVATE, never publish them
+art/                      the HD art, a file for each month
+data/profile-*.tsv        each player's name and class
+data/players/             each caller's display, sound, music and mouse settings
+data/saves/               nights put aside, one for each player
+data/interbbs-*.json      the last boards from the hub
+data/interbbs-queue/      scores on their way to the hub
+data/story.tsv, daily.tsv the old scores of 1.x and 2.0 (only read)
+Back up data/ and the .json files with the rest of your BBS.
+
+THE CALENDAR
+------------
+The month's story and the holiday nights go by your computer's own date, and a
+night lasts until 6 in the morning. The dailies change at 00:00 UTC, on every
+BBS at the same moment.
+
+SAVED NIGHTS
+------------
+When a caller drops in the middle of a night it is saved for them. If the
+computer stops, the night is there as it was a few seconds before; it turns up
+about a minute later. A saved night can be played on once: it can't be copied
+back to try again.
+
+TIME LIMITS
+-----------
+The caller's time limit is watched by OpenDoors. After five minutes without a
+key the game pauses, and after five more it is saved and put away.
+
+SLOW LINES
+----------
+Only what changes is sent. On a line that can't keep up callers get fewer
+pictures a second, not a game that lags behind.
+
+MAINTENANCE
+-----------
+While a file named .pumpko-maintenance is in the folder, new callers are told
+to come back later. The updater makes and removes it by itself.

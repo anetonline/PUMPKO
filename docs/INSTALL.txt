@@ -1,0 +1,76 @@
+PUMPKO 3.0 - INSTALLING
+=======================
+
+INSTALL OR UPGRADE
+------------------
+Linux, Raspberry Pi, FreeBSD, macOS:  unzip, then   sh INSTALL.sh
+Windows 7 and up:                     unzip, then run PUMPKO-SETUP.exe
+
+It asks for a folder. A new one also asks for the name of your BBS, and
+whether to share scores and chat with other BBSes. You can change that any
+time with   PUMPKO --setup   in the door's folder.
+
+The folder and its data/ folder must be writable by the account your BBS runs
+doors under. Run the installer as that account if you can.
+
+UPGRADING FROM 1.x OR 2.0
+-------------------------
+Install into the folder PUMPKO is in now, when nobody is playing. Nothing on
+your BBS's menu has to change: the program has the same name and options.
+
+Kept:  every player's name and class, the BBS's name, the hub credentials,
+       chat settings, and the old high scores. Those are on the scores page as
+       "Classic" now; 3.0 is another game, so its boards start empty.
+Gone:  runs that were in the middle in 2.0.
+What's replaced is put in a folder called update-backup-something first.
+
+If something on your system runs PUMPKO-CONFIG --sync or hub/PUMPKO-SYNC.exe
+on a schedule, you can take that away. 3.0 sends its scores by itself.
+
+SETTING UP THE DOOR ON YOUR BBS
+-------------------------------
+Program:            PUMPKO  (Windows: PUMPKO.exe)
+Working directory:  the folder you installed it in
+Drop file:          DOOR32.SYS is best. DOOR.SYS, DORINFO1.DEF, CHAIN.TXT and
+                    the others OpenDoors reads work too.
+Command line:       PUMPKO -D <path to the drop file>
+Type:               native program, socket I/O, several nodes at once are fine
+
+Synchronet, the quick way: install PUMPKO in xtrn/PUMPKO, go to Synchronet's
+exec directory and run (./jsexec on Linux)
+    jsexec install-xtrn.js ../xtrn/PUMPKO
+or, as sysop while online,   ;exec ?install-xtrn ../xtrn/PUMPKO
+It asks which section you want it in, and adds it with the settings below.
+If PUMPKO is already on your menu and works, you don't need this.
+
+Synchronet, by hand (SCFG, External Programs, Online Programs):
+    Internal Code              PUMPKO
+    Start-up Directory         ../xtrn/PUMPKO
+    Command Line               PUMPKO%. -D %f
+    Multiple Concurrent Users  Yes
+    I/O Method                 Socket
+    Native Executable          Yes
+    BBS Drop File Type         Door32.sys
+(Synchronet turns %. into .exe on Windows and into nothing elsewhere.)
+
+Mystic:  a menu command of type D3 (DOOR32) with the data
+    /mystic/doors/PUMPKO/PUMPKO -D %Pdoor32.sys
+
+ENiGMA 1/2:  the abracadabra module with  dropFileType: DOOR32, io: stdio,
+    args: [ "-D", "{dropFilePath}" ]
+
+ANetBBS:  PUMPKO -D%f
+
+To try it without a BBS, in the door's folder:   ./PUMPKO -L
+
+WHAT CALLERS NEED
+-----------------
+Any ANSI terminal of 80x24 or more with the CP437 character set.
+
+HD pictures, sounds, held keys and gamepads need SyncTERM 2.0. HD works in
+80-column screen modes with characters 8 or 9 pixels wide. The Options page
+tells a caller what their terminal can do, and why HD is off if it is. The
+pictures and sounds are kept by SyncTERM for the next call.
+
+The music needs a SyncTERM that can play it; the Options page says so.
+The mouse works in SyncTERM and in most modern terminals.
