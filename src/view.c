@@ -21,7 +21,7 @@ static int light_of(const World *w, int x, int y)
 {
     static const unsigned char FAR[4][5] = { { 1, 1, 2, 4, 5 }, { 1, 3, 5, 8, 11 }, { 2, 5, 9, 14, 19 }, { 3, 8, 14, 21, 29 } };       /* by how bright it burns: the square of how far each reaches */
     int dx = x - w->x, dy = y - w->y, d = dx * dx + dy * dy, l;
-    if (!st_hd()) return world_light(w, x, y) * 5 / 2;
+    if (!st_hd() && !term_24bit() && !term_256()) return world_light(w, x, y) * 5 / 2;       /* 16 colors have no room for more */
     for (l = 5; l > 0 && d > FAR[world_radius(w) - 1][5 - l]; l--) { }
     return l;
 }

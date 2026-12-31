@@ -23,6 +23,9 @@ static size_t s_len;
 static signed char s_macro[HD_COUNT];
 static int  s_macros;
 static Color s_px[PH][PW], s_bg[PH][PW];
+/* a picture's own characters, for as long as no sprite is over them; ch 0: made from the two pixels */
+typedef struct { unsigned char ch; Color f, b; } Drawn;
+static Drawn s_dr[PH / 2][PW], s_dbg[PH / 2][PW];
 
 static void out(const char *fmt, ...)
 {
@@ -48,6 +51,8 @@ static void define_macro(int n, const char *body)
  * dark brown and green gray. */
 static Color shade(Color c)
 {
+    if (!TC_IS(c)) return c;                   /* one of the 256, or the 16, already */
+    {
     static short memo[4096];                 /* by 4 bits of each; 0: not worked out yet */
     static const unsigned char L[6] = { 0, 95, 135, 175, 215, 255 };
     int r = TC_R(c), g = TC_G(c), b = TC_B(c), k = (r >> 4) << 8 | (g >> 4) << 4 | b >> 4, i, best = 16;
@@ -65,26 +70,41 @@ static Color shade(Color c)
     }
     memo[k] = (short)best;
     return (Color)best;
+    }
 }
 static void half_blocks(int row, int rows)
 {
     int x, y;
-    for (y = 0; y < rows; y++) for (x = 0; x < PW; x++) scr_putc2(x + 1, row + y, 0xDF, shade(s_px[y * 2][x]), shade(s_px[y * 2 + 1][x]));
+    for (y = 0; y < rows; y++) for (x = 0; x < PW; x++) {
+        const Drawn *d = &s_dr[y][x];
+        if (d->ch) scr_putc2(x + 1, row + y, d->ch, d->f, d->b);
+        else scr_putc2(x + 1, row + y, 0xDF, shade(s_px[y * 2][x]), shade(s_px[y * 2 + 1][x]));
+    }
 }
+static void put(int x, int y, Color c) { s_px[y][x] = c; s_dr[y / 2][x].ch = 0; }
 static const LoArt *lo_art(int id) { return id < HD_TILES ? &g_ma->lo[g_look][id] : &g_lo[id - HD_TILES]; }
 static const LoArt *lo_pic(int id) { return id < PIC_COMMON ? &g_lo_picture[id] : &g_ma->lo_picture[id - PIC_COMMON]; }
-static unsigned still_at(const LoArt *a, int i)
+static Color half(Color a, Color b) { return TC_RGB((TC_R(a) + TC_R(b)) / 2, (TC_G(a) + TC_G(b)) / 2, (TC_B(a) + TC_B(b)) / 2); }
+/* a character of a picture, and the two pixels to have when a sprite covers one of them */
+static Drawn drawn(const LoArt *a, int x, int y, Color *up, Color *low)
 {
-    unsigned p = a->px[i], f = a->flat[i];
-    if (term_24bit()) return p;
-    /* 16 colors: a night sky is black, not patches of gray */
-    return !term_256() && shade(f) == 8 && TC_R(p) < 80 && TC_G(p) < 70 && TC_B(p) < 90 ? 0x1000000u : f;
+    Drawn d = { 0xDF, 0, 0 };
+    if (x < 0 || x >= a->w || y < 0 || y >= a->h / 2) { d.f = d.b = term_24bit() ? 0x1000000u : 0; *up = *low = 0x1000000u; return d; }
+    if (term_24bit()) {
+        d.f = a->px[y * 2 * a->w + x]; d.b = a->px[(y * 2 + 1) * a->w + x]; *up = d.f; *low = d.b;
+        if (d.f & LO_LEFT) { d.ch = 0xDD; d.f &= ~LO_LEFT; *up = *low = half(d.f, d.b); }
+    } else {
+        unsigned v = (term_256() ? a->x256 : a->dos)[y * a->w + x];
+        d.ch = (unsigned char)(v >> 16); d.f = v >> 8 & 255; d.b = v & 255;
+        *up = d.ch == 0xDC || d.ch == 0xB0 ? d.b : d.f; *low = d.ch == 0xDF || d.ch == 0xB0 || d.ch == 0xB1 ? d.b : d.f;
+    }
+    return d;
 }
 static void still(int id)
 {
     const LoArt *a = lo_pic(id);
-    int i;
-    for (i = 0; i < PH * PW; i++) s_bg[i / PW][i % PW] = i < a->w * a->h ? still_at(a, i) : 0x1000000u;
+    int x, y;
+    for (y = 0; y < PH / 2; y++) for (x = 0; x < PW; x++) s_dbg[y][x] = drawn(a, x, y, &s_bg[y * 2][x], &s_bg[y * 2 + 1][x]);
 }
 static int down8(int v) { return v >= 0 ? (v + 4) / 8 : -((-v + 3) / 8); }
 
@@ -108,19 +128,25 @@ void st_picture(int picture)
 void st_stamp(int id, int x, int y)
 {
     const HdRect *r = &g_hds->rect[id];
-    if (!s_hd) { st_sprite(id, x, y); return; }
+    if (!s_hd) {
+        const LoArt *a = lo_art(id);
+        int i, j, X = x / 8, Y = y / 16;
+        if (term_24bit() || !a->x256) { st_sprite(id, x, y); return; }
+        for (j = 0; j < a->h / 2; j++) for (i = 0; i < a->w; i++) if (X + i >= 0 && X + i < PW && Y + j >= 0 && Y + j < PH / 2) s_dr[Y + j][X + i] = drawn(a, i, j, &s_px[(Y + j) * 2][X + i], &s_px[(Y + j) * 2 + 1][X + i]);
+        return;
+    }
     out(APC "P;Paste;B=1;SX=%d;SY=%d;SW=%d;SH=%d;DX=%d;DY=%d" ST, r->x, r->y, r->w, r->h, x * g_hds->cw / 8, y * g_hds->ch / 16 + g_hds->ch);
 }
 void st_stamped(void)
 {
-    if (!s_hd) memcpy(s_bg, s_px, sizeof s_bg);
+    if (!s_hd) { memcpy(s_bg, s_px, sizeof s_bg); memcpy(s_dbg, s_dr, sizeof s_dbg); }
     else out(APC "P;Copy;B=0;X=0;Y=%d;W=%d;H=%d" ST, g_hds->ch, 80 * g_hds->cw, FIELD_H / 16 * g_hds->ch);
 }
 void st_begin(void)
 {
     int y;
     s_len = 0; s_frame[0] = 0;
-    if (!s_hd) { memcpy(s_px, s_bg, sizeof s_px); return; }
+    if (!s_hd) { memcpy(s_px, s_bg, sizeof s_px); memcpy(s_dr, s_dbg, sizeof s_dr); return; }
     if (s_fresh) {
         memset(s_macro, 0, sizeof s_macro);
         scr_hole(1, TOP, SCR_W, FIELD_H / 16);
@@ -140,7 +166,7 @@ void st_sprite(int id, int x, int y)
         int i, j, X = down8(x), Y = down8(y);
         for (j = 0; j < a->h; j++) for (i = 0; i < a->w; i++) {
             unsigned c = a->px[j * a->w + i];
-            if (c && X + i >= 0 && X + i < PW && Y + j >= 0 && Y + j < PH) s_px[Y + j][X + i] = c;
+            if (c && X + i >= 0 && X + i < PW && Y + j >= 0 && Y + j < PH) put(X + i, Y + j, c);
         }
     } else {
         const HdRect *r = &g_hds->rect[id];
@@ -223,8 +249,8 @@ void st_jolt(int dx, int dy, int id, int x, int y)
         }
         return;
     }
-    dx = down8(dx); dy = down8(dy);
-    for (j = 0; j < rows * 2; j++) for (i = 0; i < PW; i++) { int X = i - dx, Y = j - dy; s_px[j][i] = X >= 0 && X < PW && Y >= 0 && Y < a->h ? still_at(a, Y * PW + X) : 0x1000000u; }
-    if (id >= 0) { const LoArt *q = lo_art(id); x = down8(x); y = down8(y); for (j = 0; j < q->h; j++) for (i = 0; i < q->w; i++) { unsigned c = q->px[j * q->w + i]; if (c && x + i >= 0 && x + i < PW && y + j >= 0 && y + j < rows * 2) s_px[y + j][x + i] = c; } }
+    dx = down8(dx); dy = dy < 0 ? -((-dy + 8) / 16) : (dy + 8) / 16;       /* by whole characters */
+    for (j = 0; j < rows; j++) for (i = 0; i < PW; i++) s_dr[j][i] = drawn(a, i - dx, j - dy, &s_px[j * 2][i], &s_px[j * 2 + 1][i]);
+    if (id >= 0) { const LoArt *q = lo_art(id); x = down8(x); y = down8(y); for (j = 0; j < q->h; j++) for (i = 0; i < q->w; i++) { unsigned c = q->px[j * q->w + i]; if (c && x + i >= 0 && x + i < PW && y + j >= 0 && y + j < rows * 2) put(x + i, y + j, c); } }
     half_blocks(1, rows);
 }

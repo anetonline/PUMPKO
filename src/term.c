@@ -308,6 +308,9 @@ void scr_pre(const char *s)
     g_prelen += n;
 }
 
+/* a half block, and the one that covers the other half: DF over DC, DD beside DE */
+static int is_half(int ch) { return ch >= 0xDC && ch <= 0xDF; }
+static unsigned char other_half(int ch) { return (unsigned char)(0xDC + (0xDF - ch)); }
 /* Half blocks, blanks and full blocks in 256 or 24-bit colors can each be drawn
  * more than one way; take the one that needs the fewest color codes after cur.
  * A blank's own text color (or a full block's background) is left as it was. */
@@ -323,8 +326,8 @@ static int64_t cheapest(int64_t cur, int64_t want, unsigned char *ch)
         *ch = ' ';
         return KEY_OF(cf, c);
     }
-    if ((*ch == 0xDF || *ch == 0xDC) && f >= 16 && (f != cf) + (b != cb) > (b != cf) + (f != cb)) {
-        *ch = *ch == 0xDF ? 0xDC : 0xDF;
+    if (is_half(*ch) && f >= 16 && (f != cf) + (b != cb) > (b != cf) + (f != cb)) {
+        *ch = other_half(*ch);
         return KEY_OF(b, f);
     }
     return want;
@@ -371,7 +374,7 @@ void scr_flush(void)
                  * block flipped (upper in fg/bg == lower in bg/fg), or a blank
                  * / full block that only needs the matching color */
                 int64_t sw = (int64_t)((uint64_t)KB(bs) | ((uint64_t)KF(bs) << 32));
-                if ((ch == 0xDF || ch == 0xDC) && cur >= 0 && sw == cur && (classic(sw) ? (KB(sw) < 8 || g_ice) : 1)) ch = ch == 0xDF ? 0xDC : 0xDF;
+                if (is_half(ch) && cur >= 0 && sw == cur && (classic(sw) ? (KB(sw) < 8 || g_ice) : 1)) ch = other_half(ch);
                 else if (ch == ' ' && cur >= 0 && KB(bs) == KB(cur)) ;
                 else if (ch == 0xDB && cur >= 0 && KF(bs) == KF(cur)) ;
                 else {

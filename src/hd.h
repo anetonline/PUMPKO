@@ -39,7 +39,10 @@ typedef struct {
 typedef struct { const char *file; HdBlob z; unsigned size; } HdMask;        /* a PBM, deflated: the same for every look of a month */
 typedef struct { const char *ppm_file, *jxl_file; HdBlob jxl; int w, h; } HdPicture;
 typedef struct { HdBlob z; int w, h; } HdMaster;       /* RGB for the 8x16 cell, Paeth-filtered and deflated: the program scales it for the others */
-typedef struct { int w, h; const unsigned *px, *flat; } LoArt;       /* half-block pixels: a Color, 0 for nothing; flat: for 256 and 16 colors */
+/* half-block pixels: a Color, 0 for nothing.  A picture's have LO_LEFT where a character is split down, not across: its left
+ * half, and its right one a row below.  x256, dos: pictures and tiles, a character each: character << 16 | color << 8 | behind */
+#define LO_LEFT 0x2000000u
+typedef struct { int w, h; const unsigned *px, *x256, *dos; } LoArt;
 typedef struct { unsigned rgb; unsigned char x256, dos; } Twin;       /* hand-picked colors */
 #define TWINS 36
 extern const Twin g_twin[TWINS];
