@@ -10,7 +10,7 @@
 HD is tested by answering the way SyncTERM 2.0 does.  Anything before the
 program is run as a prefix: tests/play.py arch -x86_64 ./pumpko
 A Windows build with tests/wine_caller.c linked in: tests/play.py wine pumpko.exe"""
-import atexit, glob, os, re, select, shutil, socket, subprocess, sys, tempfile, time
+import atexit, contextlib, glob, io, os, re, select, shutil, socket, subprocess, sys, tempfile, time
 
 APC, ST = b"\x1b_SyncTERM:", b"\x1b\\"
 
@@ -211,8 +211,16 @@ for key, want, back in ((b"s", "NAMES ON THE STONES.*Nobody|NAMES ON THE STONES.
     c.key(back)
     c.until("New night|kept your place", 10, "the lobby again")
 c.night()
-c.key(b"w")
-c.until(lambda: len(c.new) > 200, 10, "it moves")
+for way in b"wasd":                                   # something may stand in the way
+    c.key(bytes([way]))
+    end = time.time() + 2
+    while time.time() < end and len(c.new) <= 200:
+        with contextlib.redirect_stdout(io.StringIO()):
+            c.until(lambda: True, 1, "")
+    if len(c.new) > 200:
+        break
+    print("  (not that way: %c)" % way, flush=True)
+c.until(lambda: len(c.new) > 200, 1, "it moves")
 c.key(b"f")
 c.until("Flares 0", 10, "a flare")
 c.key(b"p")
