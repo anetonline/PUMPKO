@@ -53,3 +53,6 @@ HOLIDAYS. Some nights of the year aren't like the others. You'll see.
 
 SAVING. Leave a night with Q and S, or just hang up: it's there when you call
 again, on the lobby as "Go on".
+
+In SyncTERM 1.10 moving pictures flicker in HD, so Auto stays with 24-bit color
+there. You can still pick HD yourself. SyncTERM 2.0 and RGTerm show it smoothly.

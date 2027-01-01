@@ -33,7 +33,7 @@ static const struct { const char *name, *a, *b; } CLASS[5] = {
     { "Warden", "120 sanity instead of 100, and an extra flare.", "Holds up better under a boss's curses." },
     { "Alchemist", "Finds twice the candy, throws it twice as hard, carries more cider.", "Candy is a weapon. A good one." },
     { "Scout", "Faster on foot than anyone. Faster than him, some nights.", "Six stamina in a boss fight, not five." },
-    { "Medium", "Sees the traps and hollow walls that the dark hides from others.", "Starts with a clue, and turns curses back twice as hard." },
+    { "Medium", "Sees the traps and hollow walls that the dark hides from others.", "Starts with a clue. Curses turn back twice as hard." },
 };
 static void make_class(void)
 {

@@ -47,7 +47,8 @@ Friday the 13th is one. We're not telling you the rest.
 
 ## What's in it
 
-- **HD pictures, jump scares, music and sound** in SyncTERM 2.0. Everybody else gets
+- **HD pictures, jump scares, music and sound** in SyncTERM and RGTerm (HD from
+  SyncTERM 1.10, music from 2.0). Everybody else gets
   half-block art in 16, 256 or 24-bit color, down to a plain ANSI terminal.
 - Keyboard, **mouse** and **gamepad**.
 - Five kinds of people to be: Carver, Warden, Alchemist, Scout and Medium.

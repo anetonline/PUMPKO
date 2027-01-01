@@ -1,3 +1,13 @@
+PUMPKO 3.0.1
+============
+- HD now works in RGTerm too. In SyncTERM 1.10a you can turn it on yourself;
+  Auto stays with 24-bit color there, because moving pictures flicker in HD.
+  SyncTERM 2.0 is as it was.
+- The page where you choose who you were fits its box again.
+- On a slow line a caller no longer misses out on HD, sound and music because
+  the terminal's answer came late.
+
+
 PUMPKO 3.0.0
 ============
 A new game, built on the old one's bones.

@@ -13,6 +13,7 @@ A Windows build with tests/wine_caller.c linked in: tests/play.py wine pumpko.ex
 import atexit, contextlib, glob, io, os, re, select, shutil, socket, subprocess, sys, tempfile, time
 
 APC, ST = b"\x1b_SyncTERM:", b"\x1b\\"
+REV, VER = (b"1;333", b"RGTERM v1.17 (Linux)") if os.environ.get("PLAY_AS") == "rgterm" else (b"1;332", b"SyncTERM 1.10a") if os.environ.get("PLAY_AS") == "1.10" else (b"2;0", b"SyncTERM 2.0")      # who answers
 
 
 class Call:
@@ -65,15 +66,18 @@ class Call:
             elif not self.hd:
                 continue
             elif end == b"c" and pre == b"":
-                out += b"\x1b[=67;84;101;114;109;2;0c"
+                out += b"\x1b[=67;84;101;114;109;%sc" % REV
             elif end == b"c" and pre == b"<":
                 out += b"\x1b[<0;1;2;3;4;6;7c"
+            elif end == b"n" and pre == b"=" and arg == b"3":
+                out += b"\x1b[=3;%d;%dn" % (self.hd[1], self.hd[0])
             elif end == b"t" and arg == b"16":
-                out += b"\x1b[6;%d;%dt" % (self.hd[1], self.hd[0])
+                if VER != b"SyncTERM 1.10a":               # it has no answer to this one
+                    out += b"\x1b[6;%d;%dt" % (self.hd[1], self.hd[0])
             elif apc and apc.startswith(b"SyncTERM:"):
                 part = apc.split(b";")
                 if apc == b"SyncTERM:VER":
-                    out += APC + b"VER;SyncTERM 2.0" + ST
+                    out += APC + b"VER;" + VER + ST
                 elif apc == b"SyncTERM:Q;JXL":
                     out += b"\x1b[=1;1-n"
                 elif apc == b"SyncTERM:Q;midi":
@@ -100,6 +104,7 @@ class Call:
                 if not d:
                     self.fail("%s: the door hung up" % what)
                 self.raw += d
+                assert not VER.startswith(b"RGTERM") or b"\x1bP" not in self.raw[-len(d) - 1:], "RGTerm runs a macro by itself: half a command spills on the screen"
                 self.new += d
                 self.answer(d)
             if want() if callable(want) else re.search(want, self.text()):
@@ -368,7 +373,7 @@ else:
     print("  (skipped: OLD isn't set)")
 
 print("HD")
-for cell in ((8, 16), (9, 16), (8, 14), (8, 8)):
+for cell in () if VER == b"SyncTERM 1.10a" else ((8, 16), (9, 16), (8, 14), (8, 8)):      # there HD is only for who picks it
     c = Call(cmd, hd=cell, name="Hd%dx%d" % cell)
     c.enter()
     c.night()
@@ -382,6 +387,10 @@ shutil.rmtree(os.path.join(home, "art"))
 c = Call(cmd, hd=(8, 16), name="Noart")
 c.enter()
 c.key(b"o")
+if VER == b"SyncTERM 1.10a":                               # Auto leaves HD alone there: pick it
+    for _ in range(4):
+        time.sleep(.5)
+        c.key(b"d")
 c.until("sysop needs to copy", 10, "without the art file it says why")
 c.key(b"q")
 time.sleep(1)
